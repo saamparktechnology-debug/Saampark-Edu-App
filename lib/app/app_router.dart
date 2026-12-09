@@ -13,6 +13,8 @@ import '../features/exams/screens/exam_results_screen.dart';
 import '../features/attendance/screens/attendance_screen.dart';
 import '../features/calendar/screens/calendar_screen.dart';
 import '../features/calendar/screens/class_details_screen.dart';
+import '../features/live_learning/screens/live_classes_screen.dart';
+import '../features/live_learning/screens/recorded_classes_screen.dart';
 import '../features/notifications/screens/notifications_screen.dart';
 import '../features/profile/screens/profile_screen.dart';
 import '../features/wallet/screens/wallet_screen.dart';
@@ -21,6 +23,8 @@ import '../features/certificates/screens/certificates_screen.dart';
 import '../features/referrals/screens/referrals_screen.dart';
 import '../features/support/screens/support_screen.dart';
 import '../features/support/screens/ticket_details_screen.dart';
+import '../features/doubts/screens/teacher_doubts_screen.dart';
+import '../features/doubts/screens/ai_doubt_solver_screen.dart';
 import '../features/profile/screens/settings_screen.dart';
 import '../features/shared/screens/student_feature_screen.dart';
 import '../features/shared/screens/student_screen_catalog.dart';
@@ -32,6 +36,33 @@ class AppRouter {
   static const String login = '/login';
   static const String register = '/register';
   static const String dashboard = '/dashboard';
+  static const String courses = '/courses';
+  static const String courseDetails = '/course-details';
+  static const String studyResources = '/study-resources';
+  static const String materials = '/materials';
+  static const String assignments = '/assignments';
+  static const String exams = '/exams';
+  static const String examResults = '/exam-results';
+  static const String attendance = '/attendance';
+  static const String calendar = '/calendar';
+  static const String classDetails = '/class-details';
+  static const String notifications = '/notifications';
+  static const String profile = '/profile';
+  static const String wallet = '/wallet';
+  static const String redeemWallet = '/redeem-wallet';
+  static const String checkout = '/checkout';
+  static const String paymentHistory = '/payment-history';
+  static const String certificates = '/certificates';
+  static const String referrals = '/referrals';
+  static const String support = '/support';
+  static const String ticketDetails = '/ticket-details';
+  static const String settings = '/settings';
+  static const String liveClasses = '/live-classes';
+  static const String recordedClasses = '/recorded-classes';
+  static const String enrollments = '/enrollments';
+  static const String performance = '/performance';
+  static const String doubts = '/doubts';
+  static const String aiDoubts = '/ai-doubts';
 
   static Route<dynamic> onGenerateRoute(
     RouteSettings settings, {
@@ -39,6 +70,7 @@ class AppRouter {
   }) {
     final name = settings.name ?? login;
     Widget page;
+
     switch (name) {
       case onboarding:
         page = OnboardingScreen(onThemeModeChanged: onThemeModeChanged);
@@ -52,73 +84,87 @@ class AppRouter {
       case dashboard:
         page = StudentDashboardScreen(onThemeModeChanged: onThemeModeChanged);
         break;
-      case '/courses':
+      case courses:
+      case enrollments:
         page = CoursesScreen(onThemeModeChanged: onThemeModeChanged);
         break;
-      case '/course-details':
+      case courseDetails:
         page = CourseDetailsScreen(onThemeModeChanged: onThemeModeChanged);
         break;
-      case '/materials':
+      case studyResources:
+      case materials:
         page = MaterialsScreen(onThemeModeChanged: onThemeModeChanged);
         break;
-      case '/assignments':
+      case assignments:
         page = AssignmentsScreen(onThemeModeChanged: onThemeModeChanged);
         break;
-      case '/exams':
+      case exams:
         page = ExamsScreen(onThemeModeChanged: onThemeModeChanged);
         break;
-      case '/exam-results':
+      case examResults:
+      case performance:
         page = ExamResultsScreen(onThemeModeChanged: onThemeModeChanged);
         break;
-      case '/attendance':
+      case attendance:
         page = AttendanceScreen(onThemeModeChanged: onThemeModeChanged);
         break;
-      case '/calendar':
+      case calendar:
         page = CalendarScreen(onThemeModeChanged: onThemeModeChanged);
         break;
-      case '/class-details':
+      case classDetails:
         page = ClassDetailsScreen(onThemeModeChanged: onThemeModeChanged);
         break;
-      case '/notifications':
+      case liveClasses:
+        page = LiveClassesScreen(onThemeModeChanged: onThemeModeChanged);
+        break;
+      case recordedClasses:
+        page = RecordedClassesScreen(onThemeModeChanged: onThemeModeChanged);
+        break;
+      case notifications:
         page = NotificationsScreen(onThemeModeChanged: onThemeModeChanged);
         break;
-      case '/profile':
+      case profile:
         page = ProfileScreen(onThemeModeChanged: onThemeModeChanged);
         break;
-      case '/wallet':
+      case wallet:
+      case checkout:
+      case redeemWallet:
         page = WalletScreen(onThemeModeChanged: onThemeModeChanged);
         break;
-      case '/payment-history':
+      case paymentHistory:
         page = PaymentHistoryScreen(onThemeModeChanged: onThemeModeChanged);
         break;
-      case '/certificates':
+      case certificates:
         page = CertificatesScreen(onThemeModeChanged: onThemeModeChanged);
         break;
-      case '/referrals':
+      case referrals:
         page = ReferralsScreen(onThemeModeChanged: onThemeModeChanged);
         break;
-      case '/support':
+      case doubts:
+        page = TeacherDoubtsScreen(onThemeModeChanged: onThemeModeChanged);
+        break;
+      case aiDoubts:
+        page = AiDoubtSolverScreen(onThemeModeChanged: onThemeModeChanged);
+        break;
+      case support:
         page = SupportScreen(onThemeModeChanged: onThemeModeChanged);
         break;
-      case '/ticket-details':
+      case ticketDetails:
         page = TicketDetailsScreen(onThemeModeChanged: onThemeModeChanged);
         break;
-      case '/live-classes':
-      case '/recorded-classes':
-      case '/enrollments':
-      case '/performance':
-      case '/redeem-wallet':
-        page = StudentFeatureScreen(
-          definition: StudentScreenCatalog.byRoute(name)!,
-          onThemeModeChanged: onThemeModeChanged,
-        );
-        break;
-      case '/settings':
+      case AppRouter.settings:
         page = SettingsScreen(onThemeModeChanged: onThemeModeChanged);
         break;
       default:
-        page = StudentLoginScreen(onThemeModeChanged: onThemeModeChanged);
+        final def = StudentScreenCatalog.byRoute(name);
+        page = def != null
+            ? StudentFeatureScreen(
+                definition: def,
+                onThemeModeChanged: onThemeModeChanged,
+              )
+            : StudentLoginScreen(onThemeModeChanged: onThemeModeChanged);
     }
+
     return MaterialPageRoute<void>(builder: (_) => page, settings: settings);
   }
 }

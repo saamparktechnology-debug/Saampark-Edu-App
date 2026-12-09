@@ -20,8 +20,15 @@ class StudentPortalApi {
         'items',
         'records',
         'notifications',
+        'announcements',
         'referrals',
         'redemptions',
+        'installments',
+        'payments',
+        'courses',
+        'enrollments',
+        'materials',
+        'sessions',
         'data',
       ]) {
         if (raw[key] is List) {
@@ -36,20 +43,23 @@ class StudentPortalApi {
     return const [];
   }
 
-  static Future<List<Map<String, dynamic>>> fetchRouteData(String route) async {
+  static Future<bool> _hasActiveSession() async {
     try {
-      if (await _isOffline()) return const [];
+      if (await _isOffline()) return false;
       final token = await TokenStorage.getAccessToken();
-      if (token == null || token.isEmpty) return const [];
+      return token != null && token.isNotEmpty;
     } catch (_) {
-      return const [];
+      return false;
     }
+  }
+
+  static Future<List<Map<String, dynamic>>> fetchRouteData(String route) async {
+    if (!await _hasActiveSession()) return const [];
 
     switch (route) {
       case '/courses':
       case '/course-details':
-        final res =
-            await ApiClient.dio.get<Map<String, dynamic>>('/courses');
+        final res = await ApiClient.dio.get<Map<String, dynamic>>('/courses');
         return _asList(res.data?['data']);
 
       case '/enrollments':
@@ -58,18 +68,9 @@ class StudentPortalApi {
         return _asList(res.data?['data']);
 
       case '/materials':
-        final enrRes =
-            await ApiClient.dio.get<Map<String, dynamic>>('/enrollments');
-        final enrollments = _asList(enrRes.data?['data']);
-        if (enrollments.isEmpty) return const [];
-        final firstCourseId = enrollments.first['courseId'] ??
-            (enrollments.first['course'] is Map
-                ? enrollments.first['course']['id']
-                : null);
-        if (firstCourseId == null) return const [];
-        final matRes = await ApiClient.dio
-            .get<Map<String, dynamic>>('/materials/courses/$firstCourseId');
-        return _asList(matRes.data?['data']);
+      case '/study-resources':
+        final res = await ApiClient.dio.get<Map<String, dynamic>>('/materials');
+        return _asList(res.data?['data']);
 
       case '/live-classes':
       case '/class-details':
@@ -108,6 +109,7 @@ class StudentPortalApi {
         return _asList(res.data?['data']);
 
       case '/wallet':
+      case '/checkout':
         final res =
             await ApiClient.dio.get<Map<String, dynamic>>('/wallets/me');
         return _asList(res.data?['data']);
@@ -118,13 +120,11 @@ class StudentPortalApi {
         return _asList(res.data?['data']);
 
       case '/payment-history':
-        final res =
-            await ApiClient.dio.get<Map<String, dynamic>>('/payments');
+        final res = await ApiClient.dio.get<Map<String, dynamic>>('/payments');
         return _asList(res.data?['data']);
 
       case '/referrals':
-        final res =
-            await ApiClient.dio.get<Map<String, dynamic>>('/referrals');
+        final res = await ApiClient.dio.get<Map<String, dynamic>>('/referrals');
         return _asList(res.data?['data']);
 
       case '/calendar':
@@ -153,31 +153,331 @@ class StudentPortalApi {
     }
   }
 
-  static Future<void> submitAttendanceCode(
-    String sessionId,
-    String code,
+  /// Loads aggregated student portal data for the 5-tab Dashboard & Drawer.
+  static Future<Map<String, dynamic>> fetchDashboardBundle() async {
+    if (!await _hasActiveSession()) {
+      return <String, dynamic>{'offline': true};
+    }
+
+    Future<List<Map<String, dynamic>>> safeFetch(String route) async {
+      try {
+        return await fetchRouteData(route);
+      } catch (_) {
+        return const [];
+      }
+    }
+
+    final results = await Future.wait([
+      safeFetch('/profile'),
+      safeFetch('/enrollments'),
+      safeFetch('/courses'),
+      safeFetch('/live-classes'),
+      safeFetch('/notifications'),
+      safeFetch('/wallet'),
+      safeFetch('/payment-history'),
+    ]);
+
+    return <String, dynamic>{
+      'offline': false,
+      'profile': results[0].isNotEmpty ? results[0].first : <String, dynamic>{},
+      'enrollments': results[1],
+      'courses': results[2],
+      'liveClasses': results[3],
+      'notifications': results[4],
+      'wallet': results[5].isNotEmpty ? results[5].first : <String, dynamic>{},
+      'payments': results[6],
+    };
+  }
+
+  // -------------------- COURSES, CATEGORIES & ENROLLMENTS --------------------
+
+  static Future<List<Map<String, dynamic>>> listCourseCategories() async {
+    if (!await _hasActiveSession()) return const [];
+    final res =
+        await ApiClient.dio.get<Map<String, dynamic>>('/courses/categories');
+    return _asList(res.data?['data']);
+  }
+
+  static Future<Map<String, dynamic>> getCourseDetail(String courseId) async {
+    final res = await ApiClient.dio.get<Map<String, dynamic>>(
+      '/courses/$courseId',
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  /// Verified backend route: POST /courses/:courseId/lessons/:lessonId/complete
+  static Future<Map<String, dynamic>> toggleLessonComplete({
+    required String courseId,
+    required String lessonId,
+    bool completed = true,
+  }) async {
+    final res = await ApiClient.dio.post<Map<String, dynamic>>(
+      '/courses/$courseId/lessons/$lessonId/complete',
+      data: {'completed': completed},
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  static Future<Map<String, dynamic>> initiateEnrollment({
+    required String courseId,
+    required String paymentPlanTemplateId,
+  }) async {
+    final res = await ApiClient.dio.post<Map<String, dynamic>>(
+      '/enrollments',
+      data: {
+        'courseId': courseId,
+        'paymentPlanTemplateId': paymentPlanTemplateId,
+      },
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  static Future<Map<String, dynamic>> updateCourseOnboarding({
+    required String enrollmentId,
+    bool? step2AcademicPolicyAccepted,
+    bool? step3WhatsappAlertsOptIn,
+    String? whatsappNumber,
+    bool? step4StarterKitAndFirstLesson,
+  }) async {
+    final payload = <String, dynamic>{};
+    if (step2AcademicPolicyAccepted != null) {
+      payload['step2AcademicPolicyAccepted'] = step2AcademicPolicyAccepted;
+    }
+    if (step3WhatsappAlertsOptIn != null) {
+      payload['step3WhatsappAlertsOptIn'] = step3WhatsappAlertsOptIn;
+    }
+    if (whatsappNumber != null && whatsappNumber.trim().isNotEmpty) {
+      payload['whatsappNumber'] = whatsappNumber.trim();
+    }
+    if (step4StarterKitAndFirstLesson != null) {
+      payload['step4StarterKitAndFirstLesson'] = step4StarterKitAndFirstLesson;
+    }
+    final res = await ApiClient.dio.patch<Map<String, dynamic>>(
+      '/enrollments/$enrollmentId/onboarding',
+      data: payload,
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  // -------------------- MATERIALS & PDF DOWNLOADS --------------------
+
+  static Future<List<Map<String, dynamic>>> listAccessibleMaterials({
+    String? courseId,
+    String? category,
+  }) async {
+    if (!await _hasActiveSession()) return const [];
+    final qp = <String, dynamic>{};
+    if (courseId != null && courseId.isNotEmpty) qp['courseId'] = courseId;
+    if (category != null && category.isNotEmpty && category != 'ALL') {
+      qp['category'] = category;
+    }
+    final res = await ApiClient.dio.get<Map<String, dynamic>>(
+      '/materials',
+      queryParameters: qp.isEmpty ? null : qp,
+    );
+    return _asList(res.data?['data']);
+  }
+
+  static Future<Map<String, dynamic>> getMaterialDownloadInfo(
+    String materialId,
   ) async {
+    final res = await ApiClient.dio.get<Map<String, dynamic>>(
+      '/materials/$materialId/download',
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  // -------------------- LIVE CLASSES & RECORDINGS --------------------
+
+  static Future<Map<String, dynamic>> getLiveClassJoinToken(
+    String liveClassId,
+  ) async {
+    final res = await ApiClient.dio.post<Map<String, dynamic>>(
+      '/live-classes/$liveClassId/join-token',
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  static Future<void> leaveLiveClass(String liveClassId) async {
     await ApiClient.dio.post<Map<String, dynamic>>(
-      '/attendance/sessions/$sessionId/submit-code',
-      data: {'code': code.trim()},
+      '/live-classes/$liveClassId/leave',
     );
   }
 
-  static Future<void> createSupportTicket({
-    required String subject,
-    required String description,
-    String category = 'TECHNICAL',
-    String priority = 'MEDIUM',
+  static Future<Map<String, dynamic>> saveRecordingProgress({
+    required String recordingId,
+    required int lastPositionSeconds,
+    required int watchedSeconds,
+    bool completed = false,
   }) async {
-    await ApiClient.dio.post<Map<String, dynamic>>(
-      '/support/tickets',
+    final res = await ApiClient.dio.post<Map<String, dynamic>>(
+      '/recordings/$recordingId/progress',
       data: {
-        'category': category,
-        'priority': priority,
-        'subject': subject.trim(),
-        'description': description.trim(),
+        'lastPositionSeconds': lastPositionSeconds,
+        'watchedSeconds': watchedSeconds,
+        'completed': completed,
       },
     );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  // -------------------- ASSIGNMENTS, CBT EXAMS & PERFORMANCE --------------------
+
+  static Future<Map<String, dynamic>> submitAssignment({
+    required String assignmentId,
+    required String submissionText,
+    String? fileName,
+  }) async {
+    final res = await ApiClient.dio.post<Map<String, dynamic>>(
+      '/assignments/$assignmentId/submit',
+      data: {
+        'submissionText': submissionText.trim(),
+        if (fileName != null && fileName.trim().isNotEmpty)
+          'fileName': fileName.trim(),
+      },
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  static Future<Map<String, dynamic>> saveExamProgress({
+    required String examId,
+    required Map<String, String> answers,
+    int? remainingSeconds,
+    int tabSwitchCount = 0,
+  }) async {
+    final res = await ApiClient.dio.post<Map<String, dynamic>>(
+      '/exams/$examId/save-progress',
+      data: {
+        'answers': answers,
+        'remainingSeconds': ?remainingSeconds,
+        'tabSwitchCount': tabSwitchCount,
+        'fullscreenExits': 0,
+        'copyPasteBlockedCount': 0,
+        'violations': const <Map<String, dynamic>>[],
+      },
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  static Future<Map<String, dynamic>> submitExamAttempt({
+    required String examId,
+    required Map<String, String> answers,
+    int tabSwitchCount = 0,
+    bool autoSubmittedByProctor = false,
+  }) async {
+    final res = await ApiClient.dio.post<Map<String, dynamic>>(
+      '/exams/$examId/submit-attempt',
+      data: {
+        'answers': answers,
+        'tabSwitchCount': tabSwitchCount,
+        'fullscreenExits': 0,
+        'copyPasteBlockedCount': 0,
+        'autoSubmittedByProctor': autoSubmittedByProctor,
+        'violations': const <Map<String, dynamic>>[],
+      },
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  static Future<Map<String, dynamic>> getStudentPerformanceAnalytics() async {
+    if (!await _hasActiveSession()) return const {};
+    final res = await ApiClient.dio.get<Map<String, dynamic>>(
+      '/dashboards/student/performance',
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  static Future<Map<String, dynamic>> getExamPerformance() async {
+    if (!await _hasActiveSession()) return const {};
+    final res = await ApiClient.dio.get<Map<String, dynamic>>(
+      '/exams/performance',
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  // -------------------- PAYMENTS, WALLET & REFERRALS --------------------
+
+  static Future<Map<String, dynamic>> createRazorpayOrder({
+    required String enrollmentId,
+    int installmentSequenceNumber = 1,
+    bool useWalletBalance = false,
+  }) async {
+    final res = await ApiClient.dio.post<Map<String, dynamic>>(
+      '/payments/orders',
+      data: {
+        'enrollmentId': enrollmentId,
+        'installmentSequenceNumber': installmentSequenceNumber,
+        'useWalletBalance': useWalletBalance,
+        'idempotencyKey': 'mob_ord_${DateTime.now().millisecondsSinceEpoch}',
+      },
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return Map<String, dynamic>.from(res.data ?? const {});
+  }
+
+  static Future<Map<String, dynamic>> verifyRazorpayPayment({
+    required String enrollmentId,
+    required int installmentSequenceNumber,
+    required String razorpayOrderId,
+    required String razorpayPaymentId,
+    required String razorpaySignature,
+  }) async {
+    final res = await ApiClient.dio.post<Map<String, dynamic>>(
+      '/payments/verify-checkout',
+      data: {
+        'enrollmentId': enrollmentId,
+        'installmentSequenceNumber': installmentSequenceNumber,
+        'razorpayOrderId': razorpayOrderId,
+        'razorpayPaymentId': razorpayPaymentId,
+        'razorpaySignature': razorpaySignature,
+      },
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return Map<String, dynamic>.from(res.data ?? const {});
+  }
+
+  static Future<Map<String, dynamic>> updatePaymentGstDetails({
+    required String transactionId,
+    required String placeOfSupplyState,
+    String? customerGstin,
+  }) async {
+    final res = await ApiClient.dio.patch<Map<String, dynamic>>(
+      '/payments/$transactionId/gst-details',
+      data: {
+        'placeOfSupplyState': placeOfSupplyState.trim(),
+        if (customerGstin != null && customerGstin.trim().isNotEmpty)
+          'customerGstin': customerGstin.trim().toUpperCase(),
+      },
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return Map<String, dynamic>.from(res.data ?? const {});
   }
 
   static Future<void> requestUpiRedemption({
@@ -194,9 +494,266 @@ class StudentPortalApi {
     );
   }
 
+  static Future<Map<String, dynamic>> getReferralSummary() async {
+    if (!await _hasActiveSession()) return const {};
+    final res = await ApiClient.dio.get<Map<String, dynamic>>('/referrals');
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return {'myReferralCode': null, 'items': _asList(data)};
+  }
+
+  // -------------------- ATTENDANCE, NOTIFICATIONS & ANNOUNCEMENTS --------------------
+
+  static Future<void> submitAttendanceCode(
+    String sessionId,
+    String code,
+  ) async {
+    await ApiClient.dio.post<Map<String, dynamic>>(
+      '/attendance/sessions/$sessionId/submit-code',
+      data: {'code': code.trim()},
+    );
+  }
+
+  /// Verified backend route: PATCH /notifications/read-all
   static Future<void> markAllNotificationsRead() async {
-    await ApiClient.dio
-        .post<Map<String, dynamic>>('/notifications/read-all');
+    await ApiClient.dio.patch<Map<String, dynamic>>('/notifications/read-all');
+  }
+
+  static Future<void> markNotificationRead(String notificationId) async {
+    await ApiClient.dio.patch<Map<String, dynamic>>(
+      '/notifications/$notificationId/read',
+    );
+  }
+
+  static Future<void> deleteNotification(String notificationId) async {
+    await ApiClient.dio.delete<Map<String, dynamic>>(
+      '/notifications/$notificationId',
+    );
+  }
+
+  static Future<List<Map<String, dynamic>>> listAnnouncements() async {
+    if (!await _hasActiveSession()) return const [];
+    final res = await ApiClient.dio.get<Map<String, dynamic>>(
+      '/notifications/announcements',
+    );
+    return _asList(res.data?['data']);
+  }
+
+  // -------------------- PROFILE, SECURITY & SUPPORT --------------------
+
+  static Future<Map<String, dynamic>> getProfile() async {
+    if (!await _hasActiveSession()) return const {};
+    final res =
+        await ApiClient.dio.get<Map<String, dynamic>>('/calendar/profile');
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  static Future<Map<String, dynamic>> updateProfile(
+    Map<String, dynamic> payload,
+  ) async {
+    final res = await ApiClient.dio.patch<Map<String, dynamic>>(
+      '/calendar/profile',
+      data: payload,
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  static Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await ApiClient.dio.post<Map<String, dynamic>>(
+      '/auth/change-password',
+      data: {
+        'currentPassword': currentPassword,
+        'newPassword': newPassword,
+      },
+    );
+  }
+
+  static Future<List<Map<String, dynamic>>> listActiveSessions() async {
+    if (!await _hasActiveSession()) return const [];
+    final res = await ApiClient.dio.get<Map<String, dynamic>>('/auth/sessions');
+    return _asList(res.data?['data']);
+  }
+
+  static Future<void> revokeSession(String sessionId) async {
+    await ApiClient.dio.delete<Map<String, dynamic>>(
+      '/auth/sessions/$sessionId',
+    );
+  }
+
+  static Future<void> revokeOtherSessions() async {
+    await ApiClient.dio.post<Map<String, dynamic>>(
+      '/auth/sessions/revoke-others',
+    );
+  }
+
+  /// Verified backend enum: STUDENT_QUERY, PAYMENT_ISSUE, ENROLLMENT_ISSUE, COURSE_ISSUE, LIVE_CLASS_ISSUE
+  static Future<void> createSupportTicket({
+    required String subject,
+    required String description,
+    String category = 'STUDENT_QUERY',
+    String priority = 'MEDIUM',
+  }) async {
+    await ApiClient.dio.post<Map<String, dynamic>>(
+      '/support/tickets',
+      data: {
+        'category': category,
+        'priority': priority,
+        'subject': subject.trim(),
+        'description': description.trim(),
+      },
+    );
+  }
+
+  static Future<Map<String, dynamic>> replyToSupportTicket({
+    required String ticketId,
+    required String message,
+  }) async {
+    final res = await ApiClient.dio.post<Map<String, dynamic>>(
+      '/support/tickets/$ticketId/messages',
+      data: {'message': message.trim(), 'isInternalNote': false},
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  // -------------------- CERTIFICATES & DOUBTS --------------------
+
+  static Future<Map<String, dynamic>> verifyCertificate(
+    String certificateNumber,
+  ) async {
+    final encoded = Uri.encodeComponent(certificateNumber.trim());
+    final res = await ApiClient.dio.get<Map<String, dynamic>>(
+      '/certificates/verify/$encoded',
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  static Future<List<Map<String, dynamic>>> listTeacherDoubts({
+    String? status,
+  }) async {
+    final res = await ApiClient.dio.get<Map<String, dynamic>>(
+      '/doubts',
+      queryParameters:
+          (status != null && status != 'ALL') ? {'status': status} : null,
+    );
+    return _asList(res.data?['data']);
+  }
+
+  static Future<Map<String, dynamic>> createTeacherDoubt({
+    required String courseId,
+    required String title,
+    required String description,
+    String priority = 'NORMAL',
+  }) async {
+    final res = await ApiClient.dio.post<Map<String, dynamic>>(
+      '/doubts',
+      data: {
+        'courseId': courseId,
+        'title': title.trim(),
+        'description': description.trim(),
+        'priority': priority,
+      },
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  static Future<Map<String, dynamic>> replyToTeacherDoubt({
+    required String doubtId,
+    required String body,
+  }) async {
+    final res = await ApiClient.dio.post<Map<String, dynamic>>(
+      '/doubts/$doubtId/messages',
+      data: {'body': body.trim()},
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  static Future<Map<String, dynamic>> getAiTutorStatus() async {
+    final res = await ApiClient.dio.get<Map<String, dynamic>>(
+      '/ai-doubts/status',
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  static Future<List<Map<String, dynamic>>> listAiConversations() async {
+    final res = await ApiClient.dio.get<Map<String, dynamic>>(
+      '/ai-doubts/conversations',
+    );
+    return _asList(res.data?['data']);
+  }
+
+  static Future<Map<String, dynamic>> getAiConversation(
+    String conversationId,
+  ) async {
+    final res = await ApiClient.dio.get<Map<String, dynamic>>(
+      '/ai-doubts/conversations/$conversationId',
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  static Future<Map<String, dynamic>> createAiConversation({
+    String? title,
+    String? courseId,
+  }) async {
+    final res = await ApiClient.dio.post<Map<String, dynamic>>(
+      '/ai-doubts/conversations',
+      data: {
+        if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
+        if (courseId != null && courseId.trim().isNotEmpty)
+          'courseId': courseId.trim(),
+      },
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  static Future<Map<String, dynamic>> sendAiDoubtMessage({
+    required String conversationId,
+    required String question,
+  }) async {
+    final res = await ApiClient.dio.post<Map<String, dynamic>>(
+      '/ai-doubts/conversations/$conversationId/messages',
+      data: {'question': question.trim()},
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  static Future<Map<String, dynamic>> regenerateAiDoubtMessage(
+    String conversationId,
+  ) async {
+    final res = await ApiClient.dio.post<Map<String, dynamic>>(
+      '/ai-doubts/conversations/$conversationId/regenerate',
+    );
+    final data = res.data?['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  static Future<void> deleteAiConversation(String conversationId) async {
+    await ApiClient.dio.delete<Map<String, dynamic>>(
+      '/ai-doubts/conversations/$conversationId',
+    );
   }
 
   static String errorMessage(Object error) {

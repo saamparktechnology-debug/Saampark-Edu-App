@@ -1,9 +1,9 @@
-import 'dart:ui';
-
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/app_router.dart';
+import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_localization.dart';
-import '../../dashboard/screens/dashboard_screen.dart';
+import '../../../shared/widgets/app_logo.dart';
 import '../services/auth_service.dart';
 
 class StudentRegisterScreen extends StatefulWidget {
@@ -17,466 +17,757 @@ class _StudentRegisterScreenState extends State<StudentRegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
-  final _courseCodeController = TextEditingController();
+  final _whatsappController = TextEditingController();
+  final _referralCodeController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
   bool _hidePassword = true;
   bool _hideConfirmPassword = true;
+  bool _acceptedTerms = true;
   bool _isLoading = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _passwordController.addListener(_refreshPasswordStrength);
-  }
+  String? _errorBanner;
 
   @override
   void dispose() {
-    _passwordController.removeListener(_refreshPasswordStrength);
     _nameController.dispose();
     _emailController.dispose();
-    _courseCodeController.dispose();
+    _whatsappController.dispose();
+    _referralCodeController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
   }
 
-  void _refreshPasswordStrength() {
-    if (mounted) setState(() {});
-  }
-
-  int get _passwordStrength {
-    final password = _passwordController.text;
-    if (password.isEmpty) return 0;
-
-    var score = 0;
-    if (password.length >= 8) score++;
-    if (RegExp(r'[A-Z]').hasMatch(password)) score++;
-    if (RegExp(r'[a-z]').hasMatch(password)) score++;
-    if (RegExp(r'[0-9]').hasMatch(password)) score++;
-    if (RegExp(r'[^A-Za-z0-9]').hasMatch(password)) score++;
-    return score;
-  }
-
-  String get _strengthLabel {
-    switch (_passwordStrength) {
-      case 0:
-      case 1:
-        return context.tr('weak_password');
-      case 2:
-        return context.tr('fair_password');
-      case 3:
-        return context.tr('good_password');
-      case 4:
-      case 5:
-        return context.tr('strong_password');
-      default:
-        return context.tr('password');
+  int _passwordStrength(String value) {
+    if (value.isEmpty) return 0;
+    int score = 0;
+    if (value.length >= 8) score++;
+    if (RegExp(r'[A-Z]').hasMatch(value) && RegExp(r'[a-z]').hasMatch(value)) {
+      score++;
     }
-  }
-
-  Color get _strengthColor {
-    switch (_passwordStrength) {
-      case 0:
-      case 1:
-        return const Color(0xFFE05F69);
-      case 2:
-        return const Color(0xFFE6A642);
-      case 3:
-        return const Color(0xFF65B8D8);
-      default:
-        return const Color(0xFF36C982);
+    if (RegExp(r'[0-9]').hasMatch(value) &&
+        RegExp(r'[!@#$%^&*(),.?":{}|<>]').hasMatch(value)) {
+      score++;
     }
+    return score.clamp(1, 3);
   }
 
   void _showMessage(String message) {
     if (!mounted) return;
-
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppColors.navyPrimary,
+      ),
     );
   }
 
-  Future<void> _register() async {
-    if (!_formKey.currentState!.validate() || _isLoading) {
+  Future<void> _submit() async {
+    if (!(_formKey.currentState?.validate() ?? false) || _isLoading) return;
+    if (!_acceptedTerms) {
+      setState(
+            () => _errorBanner =
+        'Please accept the Terms & Privacy Policy to create your account.',
+      );
       return;
     }
 
     setState(() {
       _isLoading = true;
+      _errorBanner = null;
     });
 
     try {
+      final rawPhone = _whatsappController.text.trim();
+      final formattedPhone = rawPhone.isEmpty
+          ? null
+          : (rawPhone.startsWith('+') ? rawPhone : '+91$rawPhone');
+
       final isOffline = await AuthService.registerStudent(
-        fullName: _nameController.text,
-        email: _emailController.text,
+        fullName: _nameController.text.trim(),
+        email: _emailController.text.trim(),
         password: _passwordController.text,
+        whatsappNumber: formattedPhone,
+        referralCode: _referralCodeController.text.trim(),
       );
 
       if (!mounted) return;
       if (isOffline) {
         _showMessage(context.tr('offline_mode_active'));
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute<void>(
-            builder: (_) => const StudentDashboardScreen(),
-          ),
-          (_) => false,
-        );
       } else {
-        _showMessage(context.tr('registration_completed'));
-        Navigator.of(context).pop();
+        _showMessage('Account created! Welcome to Saampark Institute Private Limited.');
       }
+
+      // Uses AppRouter so onThemeModeChanged stays intact
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        AppRouter.dashboard,
+            (_) => false,
+      );
     } catch (error) {
-      _showMessage(AuthService.errorMessage(error));
+      if (!mounted) return;
+      final msg = AuthService.errorMessage(error);
+      setState(() => _errorBanner = msg);
+      _showMessage(msg);
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
-  }
-
-  InputDecoration _inputDecoration({required String hint, Widget? suffixIcon}) {
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: const TextStyle(color: Color(0xFF929BAD), fontSize: 15),
-      suffixIcon: suffixIcon,
-      filled: true,
-      fillColor: const Color(0xFF252D43).withValues(alpha: 0.55),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 17, vertical: 19),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(15),
-        borderSide: const BorderSide(color: Color(0xFF424B61)),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(15),
-        borderSide: const BorderSide(color: Color(0xFF7770F5), width: 1.5),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(15),
-        borderSide: const BorderSide(color: Colors.redAccent),
-      ),
-      focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(15),
-        borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
-      ),
-    );
-  }
-
-  Widget _passwordStrengthIndicator() {
-    final strength = _passwordStrength;
-    final progress = strength / 5;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: LinearProgressIndicator(
-            value: progress,
-            minHeight: 7,
-            backgroundColor: const Color(0xFF424B5D),
-            valueColor: AlwaysStoppedAnimation<Color>(_strengthColor),
-          ),
-        ),
-        const SizedBox(height: 7),
-        Text(
-          _passwordController.text.isEmpty ? ' ' : _strengthLabel,
-          style: TextStyle(
-            color: _strengthColor,
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ],
-    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = AppColors.scaffold(context);
+    final strength = _passwordStrength(_passwordController.text);
+
     return Scaffold(
-      backgroundColor: const Color(0xFF0B1020),
-      body: Stack(
-        children: [
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xFF0C1224),
-                  Color(0xFF11182B),
-                  Color(0xFF0A1020),
-                ],
-              ),
-            ),
-            child: SizedBox.expand(),
-          ),
-          Positioned(top: -150, right: -130, child: _glowCircle(300)),
-          Positioned(bottom: -180, left: -140, child: _glowCircle(330)),
-          SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 34, 24, 26),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 460),
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+      backgroundColor: bgColor,
+      body: SingleChildScrollView(
+        child: Column(
+          children: [
+            // Royal Navy Curved Header + Overlapping AppLogo (Reference UI)
+            Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.bottomCenter,
+              children: [
+                ClipRRect(
+                  borderRadius: const BorderRadius.only(
+                    bottomLeft: Radius.circular(36),
+                    bottomRight: Radius.circular(36),
+                  ),
+                  child: SizedBox(
+                    height: 205,
+                    width: double.infinity,
+                    child: Stack(
+                      fit: StackFit.expand,
                       children: [
-                        Text(
-                          context.tr('create_account'),
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 29,
-                            fontWeight: FontWeight.w600,
+                        Image.asset(
+                          'assets/images/campus_banner.png',
+                          fit: BoxFit.cover,
+                          alignment: Alignment.topCenter,
+                          errorBuilder: (_, _, _) => Image.asset(
+                            'assets/images/campus_banner.jpg',
+                            fit: BoxFit.cover,
+                            alignment: Alignment.topCenter,
+                            errorBuilder: (_, _, _) => Container(
+                              decoration: const BoxDecoration(
+                                gradient: AppColors.headerGradient,
+                              ),
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 7),
-                        Text(
-                          context.tr('join_portal'),
-                          style: TextStyle(color: Colors.white, fontSize: 17),
+                        Container(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.black.withValues(alpha: 0.45),
+                                AppColors.navyPrimary.withValues(alpha: 0.45),
+                              ],
+                            ),
+                          ),
                         ),
-                        const SizedBox(height: 26),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(23),
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                            child: Container(
-                              padding: const EdgeInsets.all(20),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF252D43)
-                                    .withValues(alpha: 0.70),
-                                borderRadius: BorderRadius.circular(23),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.13),
+                        SafeArea(
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          left: 8,
+                          top: 4,
+                          child: IconButton(
+                            icon: const Icon(
+                              Icons.arrow_back_rounded,
+                              color: Colors.white,
+                            ),
+                            onPressed: () => Navigator.of(context).maybePop(),
+                          ),
+                        ),
+                        const Center(
+                          child: Padding(
+                            padding: EdgeInsets.only(bottom: 14),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Create Account',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 23,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.2,
+                                  ),
+                                ),
+                                SizedBox(height: 4),
+                                Text(
+                                  'Join Saampark Student Learning Portal',
+                                  style: TextStyle(
+                                    color: Color(0xFFDCE7FF),
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: -34,
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: isDark ? AppColors.surface : Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.navyPrimary.withValues(alpha: 0.18),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: const AppLogo(size: 62),
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 46),
+
+            // Brand Tagline
+            const Text(
+              'Saampark Institute Private Limited',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: AppColors.navyPrimary,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'Learn · Connect · Grow',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                fontStyle: FontStyle.italic,
+                color: AppColors.subText(context),
+              ),
+            ),
+
+            const SizedBox(height: 18),
+
+            // Main Form Surface
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: AppColors.card(context),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: AppColors.cardOutline(context)),
+                  boxShadow: isDark
+                      ? null
+                      : [
+                    BoxShadow(
+                      color: AppColors.navyPrimary.withValues(alpha: 0.06),
+                      blurRadius: 20,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_errorBanner != null) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.badgeRed.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: AppColors.badgeRed.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.error_outline_rounded,
+                                size: 18,
+                                color: AppColors.badgeRed,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _errorBanner!,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.badgeRed,
+                                  ),
                                 ),
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+
+                      _buildInput(
+                        context: context,
+                        controller: _nameController,
+                        label: 'Full Name',
+                        hint: 'e.g. Gopal Chandra',
+                        icon: Icons.person_rounded,
+                        textCapitalization: TextCapitalization.words,
+                        validator: (v) => (v == null || v.trim().length < 2)
+                            ? 'Enter your full name'
+                            : null,
+                      ),
+                      const SizedBox(height: 14),
+
+                      _buildInput(
+                        context: context,
+                        controller: _emailController,
+                        label: 'Institute / Personal Email',
+                        hint: 'student@saampark.edu',
+                        icon: Icons.mail_rounded,
+                        keyboardType: TextInputType.emailAddress,
+                        validator: (v) => (v == null || !v.contains('@'))
+                            ? 'Enter a valid email address'
+                            : null,
+                      ),
+                      const SizedBox(height: 14),
+
+                      _buildInput(
+                        context: context,
+                        controller: _whatsappController,
+                        label: 'WhatsApp / Mobile Number',
+                        hint: '9876543210',
+                        icon: Icons.phone_android_rounded,
+                        keyboardType: TextInputType.phone,
+                        prefixText: '+91 ',
+                        validator: (v) {
+                          final digits =
+                          (v ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+                          if (digits.isNotEmpty && digits.length < 10) {
+                            return 'Enter a valid 10-digit mobile number';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 14),
+
+                      _buildInput(
+                        context: context,
+                        controller: _passwordController,
+                        label: 'Password',
+                        hint: 'Minimum 8 characters',
+                        icon: Icons.lock_rounded,
+                        obscureText: _hidePassword,
+                        onChanged: (_) => setState(() {}),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _hidePassword
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                            size: 20,
+                            color: AppColors.subText(context),
+                          ),
+                          onPressed: () =>
+                              setState(() => _hidePassword = !_hidePassword),
+                        ),
+                        validator: (v) => (v == null || v.length < 8)
+                            ? 'Minimum 8 characters required'
+                            : null,
+                      ),
+
+                      if (_passwordController.text.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            for (int i = 1; i <= 3; i++)
+                              Expanded(
+                                child: Container(
+                                  height: 4,
+                                  margin: EdgeInsets.only(right: i < 3 ? 6 : 0),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(4),
+                                    color: i <= strength
+                                        ? (strength == 1
+                                        ? AppColors.badgeRed
+                                        : strength == 2
+                                        ? AppColors.orange
+                                        : AppColors.walletPillBg)
+                                        : AppColors.cardOutline(context),
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(width: 10),
+                            Text(
+                              strength == 1
+                                  ? 'Weak'
+                                  : strength == 2
+                                  ? 'Medium'
+                                  : 'Strong',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: strength == 1
+                                    ? AppColors.badgeRed
+                                    : strength == 2
+                                    ? AppColors.orange
+                                    : AppColors.walletPillBg,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+
+                      const SizedBox(height: 14),
+
+                      _buildInput(
+                        context: context,
+                        controller: _confirmPasswordController,
+                        label: 'Confirm Password',
+                        hint: 'Re-enter your password',
+                        icon: Icons.lock_outline_rounded,
+                        obscureText: _hideConfirmPassword,
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _hideConfirmPassword
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                            size: 20,
+                            color: AppColors.subText(context),
+                          ),
+                          onPressed: () => setState(
+                                () => _hideConfirmPassword = !_hideConfirmPassword,
+                          ),
+                        ),
+                        validator: (v) => (v != _passwordController.text)
+                            ? 'Passwords do not match'
+                            : null,
+                      ),
+
+                      const SizedBox(height: 16),
+
+                      // Referral / Batch Code Highlight Box
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? AppColors.background
+                              : AppColors.tilePurpleBg.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: AppColors.referralPillBg
+                                .withValues(alpha: 0.28),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.card_giftcard_rounded,
+                                  size: 17,
+                                  color: AppColors.referralPillBg,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Referral / Batch Code',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.titleText(context),
+                                  ),
+                                ),
+                                const Spacer(),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.referralPillBg,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Text(
+                                    'Refer & Earn',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            TextFormField(
+                              controller: _referralCodeController,
+                              textCapitalization: TextCapitalization.characters,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.titleText(context),
+                              ),
+                              decoration: InputDecoration(
+                                hintText: context.t('Optional referral or batch code'),
+                                hintStyle: TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.subText(context),
+                                ),
+                                filled: true,
+                                fillColor: isDark
+                                    ? AppColors.surface
+                                    : Colors.white,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 12,
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(
+                                    color: AppColors.cardOutline(context),
+                                  ),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(
+                                    color: AppColors.cardOutline(context),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: 14),
+
+                      // Terms Checkbox
+                      Row(
+                        children: [
+                          SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: Checkbox(
+                              value: _acceptedTerms,
+                              activeColor: AppColors.navyPrimary,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              onChanged: (v) =>
+                                  setState(() => _acceptedTerms = v ?? false),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'I agree to Saampark Institute Private Limited Terms of Service & Privacy Policy.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.subText(context),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 20),
+
+                      // Primary Gradient Pill Button (Reference UI)
+                      Container(
+                        height: 52,
+                        decoration: BoxDecoration(
+                          gradient: AppColors.primaryGradient,
+                          borderRadius: BorderRadius.circular(26),
+                          boxShadow: [
+                            BoxShadow(
+                              color:
+                              AppColors.navyPrimary.withValues(alpha: 0.28),
+                              blurRadius: 14,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(26),
+                            onTap: _isLoading ? null : _submit,
+                            child: Center(
+                              child: _isLoading
+                                  ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  color: Colors.white,
+                                ),
+                              )
+                                  : const Row(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  TextFormField(
-                                    controller: _nameController,
-                                    textCapitalization:
-                                        TextCapitalization.words,
-                                    textInputAction: TextInputAction.next,
-                                    style: const TextStyle(color: Colors.white),
-                                    decoration: _inputDecoration(
-                                      hint: context.tr('full_name'),
-                                    ),
-                                    validator: (value) {
-                                      if (value == null ||
-                                          value.trim().isEmpty) {
-                                        return context.tr('enter_full_name');
-                                      }
-                                      return null;
-                                    },
-                                  ),
-                                  const SizedBox(height: 17),
-                                  TextFormField(
-                                    controller: _emailController,
-                                    keyboardType: TextInputType.emailAddress,
-                                    textInputAction: TextInputAction.next,
-                                    style: const TextStyle(color: Colors.white),
-                                    decoration: _inputDecoration(
-                                      hint: context.tr('institute_email'),
-                                    ),
-                                    validator: (value) {
-                                      final email = value?.trim() ?? '';
-                                      if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                                          .hasMatch(email)) {
-                                        return context.tr('valid_email_error');
-                                      }
-                                      return null;
-                                    },
-                                  ),
-                                  const SizedBox(height: 17),
-                                  TextFormField(
-                                    controller: _courseCodeController,
-                                    textCapitalization:
-                                        TextCapitalization.characters,
-                                    textInputAction: TextInputAction.next,
-                                    style: const TextStyle(color: Colors.white),
-                                    decoration:
-                                        _inputDecoration(hint: context.tr('course_batch_hint'))
-                                            .copyWith(
-                                              labelText: context.tr('course_batch_code'),
-                                              labelStyle: const TextStyle(
-                                                color: Color(0xFFD5D9E2),
-                                              ),
-                                            ),
-                                  ),
-                                  const SizedBox(height: 22),
                                   Text(
-                                    context.tr('password'),
+                                    'Create Student Account',
                                     style: TextStyle(
                                       color: Colors.white,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w500,
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w700,
                                     ),
                                   ),
-                                  const SizedBox(height: 12),
-                                  TextFormField(
-                                    controller: _passwordController,
-                                    obscureText: _hidePassword,
-                                    textInputAction: TextInputAction.next,
-                                    style: const TextStyle(color: Colors.white),
-                                    decoration: _inputDecoration(
-                                      hint: context.tr('create_password'),
-                                      suffixIcon: IconButton(
-                                        onPressed: () {
-                                          setState(() {
-                                            _hidePassword = !_hidePassword;
-                                          });
-                                        },
-                                        icon: Icon(
-                                          _hidePassword
-                                              ? Icons.visibility_off_outlined
-                                              : Icons.visibility_outlined,
-                                          color: const Color(0xFF9CA6B8),
-                                        ),
-                                      ),
-                                    ),
-                                    validator: (value) {
-                                      if (value == null || value.length < 8) {
-                                        return context.tr('password_min_length');
-                                      }
-                                      if (!RegExp(r'[A-Z]').hasMatch(value) ||
-                                          !RegExp(r'[0-9]').hasMatch(value)) {
-                                        return context.tr('password_strength_rule');
-                                      }
-                                      return null;
-                                    },
-                                  ),
-                                  const SizedBox(height: 10),
-                                  _passwordStrengthIndicator(),
-                                  const SizedBox(height: 12),
-                                  TextFormField(
-                                    controller: _confirmPasswordController,
-                                    obscureText: _hideConfirmPassword,
-                                    textInputAction: TextInputAction.done,
-                                    style: const TextStyle(color: Colors.white),
-                                    decoration: _inputDecoration(
-                                      hint: context.tr('confirm_password'),
-                                      suffixIcon: IconButton(
-                                        onPressed: () {
-                                          setState(() {
-                                            _hideConfirmPassword =
-                                                !_hideConfirmPassword;
-                                          });
-                                        },
-                                        icon: Icon(
-                                          _hideConfirmPassword
-                                              ? Icons.visibility_off_outlined
-                                              : Icons.visibility_outlined,
-                                          color: const Color(0xFF9CA6B8),
-                                        ),
-                                      ),
-                                    ),
-                                    validator: (value) {
-                                      if (value != _passwordController.text) {
-                                        return context.tr('passwords_not_match');
-                                      }
-                                      return null;
-                                    },
+                                  SizedBox(width: 8),
+                                  Icon(
+                                    Icons.arrow_forward_rounded,
+                                    color: Colors.white,
+                                    size: 19,
                                   ),
                                 ],
                               ),
                             ),
                           ),
                         ),
-                        const SizedBox(height: 36),
-                        SizedBox(
-                          height: 58,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [Color(0xFF625CF2), Color(0xFF514CE5)],
-                              ),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: ElevatedButton(
-                              onPressed: _isLoading ? null : _register,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.transparent,
-                                disabledBackgroundColor: Colors.transparent,
-                                shadowColor: Colors.transparent,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                              child: _isLoading
-                                  ? const SizedBox(
-                                      width: 23,
-                                      height: 23,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : Text(
-                                      context.tr('create_student_account'),
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                context.tr('already_registered'),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: () => Navigator.of(context).pop(),
-                              style: TextButton.styleFrom(
-                                foregroundColor: const Color(0xFF7770F5),
-                                padding: EdgeInsets.zero,
-                              ),
-                              child: Text(
-                                context.tr('sign_in'),
-                                style: TextStyle(fontSize: 14),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+
+            const SizedBox(height: 16),
+
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  'Already have an account? ',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: AppColors.subText(context),
+                  ),
+                ),
+                GestureDetector(
+                  onTap: () => Navigator.of(context).maybePop(),
+                  child: Text(
+                    'Sign In',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: isDark
+                          ? AppColors.royalBlue
+                          : AppColors.navyPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 28),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _glowCircle(double size) {
-    return ImageFiltered(
-      imageFilter: ImageFilter.blur(sigmaX: 65, sigmaY: 65),
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: const Color(0xFF5146D8).withValues(alpha: 0.12),
+  Widget _buildInput({
+    required BuildContext context,
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required IconData icon,
+    bool obscureText = false,
+    TextInputType? keyboardType,
+    TextCapitalization textCapitalization = TextCapitalization.none,
+    String? prefixText,
+    Widget? suffixIcon,
+    String? Function(String?)? validator,
+    ValueChanged<String>? onChanged,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.titleText(context),
+          ),
         ),
-      ),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: controller,
+          obscureText: obscureText,
+          keyboardType: keyboardType,
+          textCapitalization: textCapitalization,
+          validator: validator,
+          onChanged: onChanged,
+          style: TextStyle(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w500,
+            color: AppColors.titleText(context),
+          ),
+          decoration: InputDecoration(
+            hintText: hint,
+            prefixText: prefixText,
+            prefixStyle: TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.titleText(context),
+            ),
+            hintStyle: TextStyle(
+              fontSize: 13.5,
+              color: AppColors.subText(context).withValues(alpha: 0.75),
+            ),
+            prefixIcon: Icon(
+              icon,
+              size: 20,
+              color: isDark ? AppColors.royalBlue : AppColors.navyPrimary,
+            ),
+            suffixIcon: suffixIcon,
+            filled: true,
+            fillColor: isDark ? AppColors.background : AppColors.lightInputFill,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 14,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: AppColors.cardOutline(context)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: AppColors.cardOutline(context)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(
+                color: AppColors.royalBlue,
+                width: 1.5,
+              ),
+            ),
+            errorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.badgeRed),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

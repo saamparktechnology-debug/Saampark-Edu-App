@@ -23,17 +23,24 @@ class TokenStorage {
     }
   }
 
-  static Future<void> saveOfflineSession({
+  static Future<void> saveUserProfile({
     required String fullName,
     String? email,
   }) async {
-    await _storage.write(key: _accessTokenKey, value: offlineTokenValue);
     if (fullName.trim().isNotEmpty) {
       await _storage.write(key: _userNameKey, value: fullName.trim());
     }
     if (email != null && email.trim().isNotEmpty) {
       await _storage.write(key: _userEmailKey, value: email.trim());
     }
+  }
+
+  static Future<void> saveOfflineSession({
+    required String fullName,
+    String? email,
+  }) async {
+    await _storage.write(key: _accessTokenKey, value: offlineTokenValue);
+    await saveUserProfile(fullName: fullName, email: email);
   }
 
   static Future<String?> getAccessToken() async {
@@ -47,6 +54,10 @@ class TokenStorage {
 
   static Future<String?> getSavedUserName() async {
     return await _storage.read(key: _userNameKey);
+  }
+
+  static Future<String?> getSavedUserEmail() async {
+    return await _storage.read(key: _userEmailKey);
   }
 
   static Future<String?> getRefreshToken() async {

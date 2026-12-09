@@ -364,7 +364,7 @@ class StudentHeadphonesGraphic extends StatelessWidget {
               height: 36,
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [Color(0xFF7B4DFF), Color(0xFF4F28C8)],
+                  colors: [Color(0xFF153B8B), Color(0xFF4F28C8)],
                 ),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: const Color(0x88FFFFFF)),
@@ -574,7 +574,7 @@ class AiMasteryLogo3D extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFFA855F7), Color(0xFF4C1D95)],
+          colors: [Color(0xFFA855F7), Color(0xFF0F2B6B)],
         ),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xAAFFFFFF), width: 1.4),

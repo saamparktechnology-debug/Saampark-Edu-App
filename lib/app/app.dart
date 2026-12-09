@@ -1,8 +1,7 @@
-
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show GlobalCupertinoLocalizations;
 import 'package:flutter_localizations/flutter_localizations.dart'
-    show
-    GlobalWidgetsLocalizations,
-    GlobalCupertinoLocalizations;
+    show GlobalWidgetsLocalizations;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -19,18 +18,16 @@ class SaamparkApp extends StatefulWidget {
 }
 
 class _SaamparkAppState extends State<SaamparkApp> {
-  ThemeMode _themeMode = ThemeMode.dark;
+  ThemeMode _themeMode = ThemeMode.light;
 
   @override
   void initState() {
     super.initState();
-
     AppLocaleController.instance.load();
   }
 
   void _handleThemeModeChanged(ThemeMode mode) {
     if (!mounted) return;
-
     setState(() {
       _themeMode = mode;
     });
@@ -42,37 +39,23 @@ class _SaamparkAppState extends State<SaamparkApp> {
       animation: AppLocaleController.instance,
       builder: (context, _) {
         return MaterialApp(
-          title: 'Saampark Student',
-
+          title: 'Saampark: Learning Platform',
           debugShowCheckedModeBanner: false,
-
-          // Theme configuration
           theme: AppTheme.light,
           darkTheme: AppTheme.dark,
           themeMode: _themeMode,
-
-          themeAnimationDuration:
-          const Duration(milliseconds: 250),
-
-          // App language configuration
+          themeAnimationDuration: const Duration(milliseconds: 250),
           locale: AppLocaleController.instance.locale,
-
-          supportedLocales:
-          AppLocalizations.supportedLocales,
-
-          localizationsDelegates: [
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
             AppLocalizations.delegate,
             GlobalMaterialLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-
-          // Initial screen
           home: SplashScreen(
             onThemeModeChanged: _handleThemeModeChanged,
           ),
-
-          // App route configuration
           onGenerateRoute: (settings) {
             return AppRouter.onGenerateRoute(
               settings,
