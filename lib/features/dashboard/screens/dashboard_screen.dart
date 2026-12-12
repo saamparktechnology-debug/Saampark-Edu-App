@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/app_router.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/saampark_subject_catalog.dart';
 import '../../../core/localization/app_localization.dart';
+import '../../../core/services/public_store_api.dart';
 import '../../../core/services/student_portal_api.dart';
 import '../../../core/storage/token_storage.dart';
 import '../../../shared/widgets/app_drawer.dart';
@@ -20,7 +22,13 @@ class StudentDashboardScreen extends StatefulWidget {
   State<StudentDashboardScreen> createState() => _StudentDashboardScreenState();
 }
 
-class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
+class _StudentDashboardScreenState extends State<StudentDashboardScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _reminderBlinkCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 850),
+  )..repeat(reverse: true);
+
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   int _currentTab = 0;
@@ -56,6 +64,17 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
   List<Map<String, dynamic>> _liveClasses = const [];
   List<Map<String, dynamic>> _notifications = const [];
   Map<String, dynamic> _wallet = const {};
+  List<Map<String, dynamic>> _publicBatches = const [];
+  String _selectedHomeGoalId = '';
+  int _homeBatchIndex = 0;
+  final PageController _homeBatchCtrl = PageController(viewportFraction: 0.88);
+
+  @override
+  void dispose() {
+    _reminderBlinkCtrl.dispose();
+    _homeBatchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -78,6 +97,10 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
     setState(() => _loading = true);
     try {
       final bundle = await StudentPortalApi.fetchDashboardBundle();
+      final publicCourses = await PublicStoreApi.fetchCourses(
+        sort: 'popular',
+        limit: 10,
+      );
       if (!mounted) return;
       final fetchedProfile =
           (bundle['profile'] as Map<String, dynamic>?) ?? const {};
@@ -111,6 +134,8 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
             (bundle['notifications'] as List<Map<String, dynamic>>?) ??
                 const [];
         _wallet = (bundle['wallet'] as Map<String, dynamic>?) ?? const {};
+        _publicBatches =
+            (publicCourses['items'] as List<Map<String, dynamic>>?) ?? const [];
       });
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -414,6 +439,259 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
         .trim();
   }
 
+  Widget _buildHomeBatchSlideCard(
+    BuildContext context,
+    Map<String, dynamic> course,
+  ) {
+    final title = (course['title'] ?? 'Saampark Batch').toString();
+    final language = (course['language'] ?? 'English').toString();
+    final level = (course['level'] ?? 'ALL LEVELS').toString();
+    final thumbUrl = PublicStoreApi.resolveImageUrl(course['thumbnailUrl']);
+    final basePrice = double.tryParse((course['basePrice'] ?? '0').toString()) ?? 0;
+    final plans = course['paymentPlansSummary'] is Map
+        ? Map<String, dynamic>.from(course['paymentPlansSummary'] as Map)
+        : const <String, dynamic>{};
+    final hasEmi = plans['hasInstallmentPlan'] == true;
+    final startingAmt =
+        double.tryParse((plans['startingFromAmount'] ?? '0').toString()) ?? 0;
+    final teachers = course['teachers'] is List
+        ? (course['teachers'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : <Map<String, dynamic>>[];
+    final teacherName = teachers.isNotEmpty
+        ? (teachers.first['fullName'] ?? '').toString()
+        : 'Saampark Faculty';
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.card(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.cardOutline(context)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Stack(
+            children: [
+              SizedBox(
+                height: 118,
+                width: double.infinity,
+                child: thumbUrl != null
+                    ? Image.network(
+                        thumbUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => Container(
+                          decoration: const BoxDecoration(
+                            gradient: AppColors.primaryGradient,
+                          ),
+                          padding: const EdgeInsets.all(12),
+                          alignment: Alignment.bottomLeft,
+                          child: Text(
+                            title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ),
+                      )
+                    : Container(
+                        decoration: const BoxDecoration(
+                          gradient: AppColors.primaryGradient,
+                        ),
+                        padding: const EdgeInsets.all(12),
+                        alignment: Alignment.bottomLeft,
+                        child: Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+              ),
+              if (hasEmi)
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.emeraldAccent,
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: const Text(
+                      'EMI AVAILABLE',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.chipBg(context),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          '$language · $level',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.chipText(context),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.titleText(context),
+                      height: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'By $teacherName',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppColors.subText(context),
+                    ),
+                  ),
+                  const Spacer(),
+                  Row(
+                    children: [
+                      Text(
+                        startingAmt > 0 && hasEmi
+                            ? '₹${startingAmt.toStringAsFixed(0)}/inst'
+                            : '₹${basePrice.toStringAsFixed(0)}',
+                        style: TextStyle(
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.titleText(context),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      if (hasEmi && basePrice > startingAmt)
+                        Text(
+                          'Full ₹${basePrice.toStringAsFixed(0)}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.subText(context),
+                          ),
+                        ),
+                      const Spacer(),
+                      const Text(
+                        'incl. 18% GST',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.emeraldAccent,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () {
+                            Navigator.of(context).pushNamed(
+                              AppRouter.checkout,
+                              arguments: {'quickBuyCourse': course},
+                            );
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.royalBlue,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          child: const Text(
+                            'Buy now',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () {
+                            Navigator.of(context).pushNamed(
+                              AppRouter.storeCourseDetail,
+                              arguments: course,
+                            );
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.royalBlue,
+                            side: const BorderSide(color: AppColors.royalBlue),
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          child: const Text(
+                            'View details',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildHomeTab(BuildContext context) {
     final courses = _displayCourses;
 
@@ -422,77 +700,187 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
       slivers: [
         SliverToBoxAdapter(
           child: Container(
-            padding: const EdgeInsets.fromLTRB(16, 48, 16, 18),
-            decoration: const BoxDecoration(
-              gradient: AppColors.headerGradient,
+            padding: const EdgeInsets.fromLTRB(6, 44, 6, 14),
+            decoration: BoxDecoration(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? AppColors.surface
+                  : Colors.white,
+              border: Border(
+                bottom: BorderSide(color: AppColors.cardOutline(context)),
+              ),
             ),
             child: Row(
               children: [
                 IconButton(
                   onPressed: () => _scaffoldKey.currentState?.openDrawer(),
-                  icon: const Icon(Icons.menu_rounded, color: Colors.white),
+                  visualDensity: VisualDensity.compact,
+                  style: IconButton.styleFrom(
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(36, 36),
+                    padding: EdgeInsets.zero,
+                  ),
+                  icon: Icon(
+                    Icons.menu_rounded,
+                    color: AppColors.titleText(context),
+                  ),
                 ),
                 const SizedBox(width: 4),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        context.t('Saampark Student'),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        context.t('Student Learning Portal'),
-                        style: const TextStyle(
-                          color: Color(0xFFCBD5E1),
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                GestureDetector(
-                  onTap: _cycleLanguage,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.35),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                  child: GestureDetector(
+                    onTap: () =>
+                        Navigator.of(context).pushNamed(AppRouter.publicStore),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.translate_rounded,
-                            color: Colors.white, size: 14),
-                        const SizedBox(width: 4),
-                        Text(
-                          _langBadge(),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                          ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                _selectedHomeGoalId.isEmpty
+                                    ? 'All Goals'
+                                    : (SaamparkSubjectCatalog.byId(
+                                                _selectedHomeGoalId)
+                                            ?.shortLabel ??
+                                        'All Goals'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: AppColors.titleText(context),
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 18,
+                              color: AppColors.royalBlue,
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
                 ),
+                // Blinking Reminder Button for Live Classes & Important Alerts
+                GestureDetector(
+                  onTap: () =>
+                      Navigator.of(context).pushNamed(AppRouter.liveClasses),
+                  child: AnimatedBuilder(
+                    animation: _reminderBlinkCtrl,
+                    builder: (context, _) {
+                      final pulse = _reminderBlinkCtrl.value;
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Color.lerp(
+                            const Color(0xFF1E3A8A),
+                            const Color(0xFF2563EB),
+                            pulse,
+                          ),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: Color.lerp(
+                              const Color(0xFFF59E0B).withValues(alpha: 0.45),
+                              const Color(0xFFFBBF24),
+                              pulse,
+                            )!,
+                            width: 1.4,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.notifications_active_rounded,
+                              color: Colors.white.withValues(
+                                alpha: 0.65 + (0.35 * pulse),
+                              ),
+                              size: 15,
+                            ),
+                            const SizedBox(width: 3),
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFBBF24).withValues(
+                                  alpha: 0.35 + (0.65 * pulse),
+                                ),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(width: 4),
+                // REFER & WIN Pill
+                GestureDetector(
+                  onTap: () =>
+                      Navigator.of(context).pushNamed(AppRouter.referrals),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFF59E0B), Color(0xFFEA580C)],
+                      ),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: const Text(
+                      'REFER & EARN',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                GestureDetector(
+                  onTap: _cycleLanguage,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.chipBg(context),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      _langBadge(),
+                      style: TextStyle(
+                        color: AppColors.chipText(context),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 2),
                 IconButton(
                   onPressed: () => setState(() => _currentTab = 3),
+                  visualDensity: VisualDensity.compact,
+                  style: IconButton.styleFrom(
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(36, 36),
+                    padding: EdgeInsets.zero,
+                  ),
                   icon: _BadgeIcon(
-                    icon: Icons.notifications_rounded,
+                    icon: Icons.notifications_outlined,
                     count: _unreadCount,
-                    color: Colors.white,
+                    color: AppColors.titleText(context),
                   ),
                 ),
               ],
@@ -570,6 +958,175 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
               if (_searchQuery.isNotEmpty) ...[
                 const SizedBox(height: 14),
                 _buildSearchResultsSection(context, courses),
+              ],
+                            const SizedBox(height: 14),
+              GestureDetector(
+                onTap: () => Navigator.of(context).pushNamed(AppRouter.publicStore),
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF0F2B5C), Color(0xFF2864D7)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.storefront_rounded,
+                          color: Colors.white,
+                          size: 26,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Explore Course Store & Batches',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Subject-wise syllabus, live EMI plans & educators',
+                              style: TextStyle(
+                                color: Color(0xFFDCE7FF),
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        color: Colors.white,
+                        size: 16,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                height: 40,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: SaamparkSubjectCatalog.goals.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (ctx, i) {
+                    final g = SaamparkSubjectCatalog.goals[i];
+                    return GestureDetector(
+                      onTap: () {
+                        setState(() => _selectedHomeGoalId = g.id);
+                        Navigator.of(context).pushNamed(AppRouter.publicStore);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 13,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.card(context),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: AppColors.cardOutline(context),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(g.icon, size: 15, color: g.accentColor),
+                            const SizedBox(width: 6),
+                            Text(
+                              g.shortLabel,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.titleText(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              if (_publicBatches.isNotEmpty) ...[
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Text(
+                      'Popular batches',
+                      style: TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.titleText(context),
+                      ),
+                    ),
+                    const Spacer(),
+                    GestureDetector(
+                      onTap: () => Navigator.of(context)
+                          .pushNamed(AppRouter.publicStore),
+                      child: const Text(
+                        'View Store ->',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.royalBlue,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 332,
+                  child: PageView.builder(
+                    controller: _homeBatchCtrl,
+                    itemCount: _publicBatches.length,
+                    onPageChanged: (i) => setState(() => _homeBatchIndex = i),
+                    itemBuilder: (ctx, i) => Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: _buildHomeBatchSlideCard(
+                        context,
+                        _publicBatches[i],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(
+                    _publicBatches.length.clamp(1, 6),
+                    (i) => AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      width: _homeBatchIndex == i ? 16 : 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: _homeBatchIndex == i
+                            ? AppColors.royalBlue
+                            : AppColors.subText(context).withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+                  ),
+                ),
               ],
               const SizedBox(height: 20),
               Text(
@@ -661,9 +1218,16 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
                   child: Center(child: CircularProgressIndicator()),
                 )
               else
-                ...courses.take(2).map(
-                      (c) => Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
+                SizedBox(
+                  height: 176,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: courses.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 12),
+                    itemBuilder: (ctx, i) {
+                      final c = courses[i];
+                      return SizedBox(
+                        width: 300,
                         child: _CourseProgressCard(
                           course: c,
                           showMetaRow: true,
@@ -674,8 +1238,10 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
                             arguments: c.id,
                           ),
                         ),
-                      ),
-                    ),
+                      );
+                    },
+                  ),
+                ),
               const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.all(16),
@@ -710,12 +1276,46 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
                               color: AppColors.titleText(context),
                             ),
                           ),
-                          Text(
-                            context.t('Pay fees, EMIs or redeem UPI balance'),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppColors.subText(context),
-                            ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [Color(0xFF10B981), Color(0xFF059669)],
+                                  ),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: const Color(0xFF6EE7B7),
+                                    width: 0.8,
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Redeem UPI',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  context.t('Pay fees & EMIs'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.subText(context),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -1355,9 +1955,10 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
                     (n['body'] ?? n['message'] ?? '').toString());
                 final time = (n['timeAgo'] ?? 'Recent').toString();
                 final type = (n['type'] ?? '').toString().toUpperCase();
+                final isDarkMode = Theme.of(context).brightness == Brightness.dark;
                 final color = type.contains('CERT')
-                    ? AppColors.walletPillBg
-                    : AppColors.royalBlue;
+                    ? const Color(0xFF10B981)
+                    : (isDarkMode ? const Color(0xFF60A5FA) : AppColors.royalBlue);
 
                 return Container(
                   margin: const EdgeInsets.only(bottom: 10),

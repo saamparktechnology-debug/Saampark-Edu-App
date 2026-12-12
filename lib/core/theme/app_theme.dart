@@ -5,8 +5,8 @@ class AppTheme {
   AppTheme._();
 
   static const Color primary = AppColors.navyPrimary;
-  static const String _fontFamily = 'sans-serif';
-  static const List<String> _fontFallback = ['Roboto', 'sans-serif'];
+  static const String _fontFamily = 'Roboto';
+  static const List<String> _fontFallback = ['Noto Sans', 'sans-serif'];
 
   static TextTheme _buildTextTheme(Color primaryColor, Color secondaryColor) {
     return TextTheme(
@@ -14,7 +14,7 @@ class AppTheme {
         fontFamily: _fontFamily,
         fontFamilyFallback: _fontFallback,
         fontSize: 22,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w800,
         letterSpacing: -0.3,
         color: primaryColor,
       ),
@@ -22,7 +22,7 @@ class AppTheme {
         fontFamily: _fontFamily,
         fontFamilyFallback: _fontFallback,
         fontSize: 18,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w800,
         letterSpacing: -0.2,
         color: primaryColor,
       ),
@@ -30,21 +30,21 @@ class AppTheme {
         fontFamily: _fontFamily,
         fontFamilyFallback: _fontFallback,
         fontSize: 15.5,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w700,
         color: primaryColor,
       ),
       titleSmall: TextStyle(
         fontFamily: _fontFamily,
         fontFamilyFallback: _fontFallback,
         fontSize: 13.5,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w700,
         color: primaryColor,
       ),
       bodyLarge: TextStyle(
         fontFamily: _fontFamily,
         fontFamilyFallback: _fontFallback,
         fontSize: 15,
-        fontWeight: FontWeight.w400,
+        fontWeight: FontWeight.w500,
         color: primaryColor,
       ),
       bodyMedium: TextStyle(
@@ -52,7 +52,7 @@ class AppTheme {
         fontFamilyFallback: _fontFallback,
         fontSize: 13.5,
         fontWeight: FontWeight.w400,
-        color: secondaryColor,
+        color: primaryColor,
       ),
       bodySmall: TextStyle(
         fontFamily: _fontFamily,
@@ -65,7 +65,7 @@ class AppTheme {
         fontFamily: _fontFamily,
         fontFamilyFallback: _fontFallback,
         fontSize: 14,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w700,
         color: primaryColor,
       ),
       labelSmall: TextStyle(
@@ -73,7 +73,7 @@ class AppTheme {
         fontFamilyFallback: _fontFallback,
         fontSize: 11,
         fontWeight: FontWeight.w600,
-        letterSpacing: 0.4,
+        letterSpacing: 0.3,
         color: secondaryColor,
       ),
     );
@@ -81,9 +81,11 @@ class AppTheme {
 
   static ThemeData get light {
     final scheme = ColorScheme.fromSeed(
-      seedColor: primary,
-      primary: AppColors.navyPrimary,
-      secondary: AppColors.royalBlue,
+      seedColor: AppColors.royalBlue,
+      primary: AppColors.royalBlue,
+      secondary: AppColors.emeraldAccent,
+      surface: AppColors.lightSurface,
+      onSurface: AppColors.lightTextPrimary,
       brightness: Brightness.light,
     );
     return ThemeData(
@@ -95,6 +97,11 @@ class AppTheme {
       textTheme: _buildTextTheme(
         AppColors.lightTextPrimary,
         AppColors.lightTextSecondary,
+      ),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: AppColors.royalBlue,
+        selectionColor: AppColors.royalBlue.withValues(alpha: 0.22),
+        selectionHandleColor: AppColors.royalBlue,
       ),
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.navyPrimary,
@@ -113,10 +120,18 @@ class AppTheme {
         color: AppColors.lightSurface,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           side: const BorderSide(color: AppColors.lightBorder),
         ),
         margin: EdgeInsets.zero,
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppColors.lightSurface,
+        surfaceTintColor: Colors.transparent,
+      ),
+      dialogTheme: const DialogThemeData(
+        backgroundColor: AppColors.lightSurface,
+        surfaceTintColor: Colors.transparent,
       ),
       dividerTheme: const DividerThemeData(
         color: AppColors.lightBorder,
@@ -125,10 +140,10 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.navyPrimary,
+          backgroundColor: AppColors.royalBlue,
           foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(28),
+            borderRadius: BorderRadius.circular(14),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           textStyle: const TextStyle(
@@ -141,7 +156,24 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.lightInputFill,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        hintStyle: const TextStyle(
+          color: AppColors.lightTextSecondary,
+          fontSize: 14,
+          fontWeight: FontWeight.w400,
+        ),
+        labelStyle: const TextStyle(
+          color: AppColors.lightTextSecondary,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+        floatingLabelStyle: const TextStyle(
+          color: AppColors.royalBlue,
+          fontWeight: FontWeight.w700,
+        ),
+        prefixIconColor: AppColors.lightTextSecondary,
+        suffixIconColor: AppColors.lightTextSecondary,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: AppColors.lightBorder),
@@ -152,7 +184,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.royalBlue, width: 1.5),
+          borderSide: const BorderSide(color: AppColors.royalBlue, width: 1.6),
         ),
       ),
     );
@@ -161,6 +193,10 @@ class AppTheme {
   static ThemeData get dark {
     final scheme = ColorScheme.fromSeed(
       seedColor: AppColors.royalBlue,
+      primary: const Color(0xFF3B82F6),
+      secondary: AppColors.emeraldAccent,
+      surface: AppColors.surface,
+      onSurface: const Color(0xFFFFFFFF),
       brightness: Brightness.dark,
     );
     return ThemeData(
@@ -170,8 +206,13 @@ class AppTheme {
       fontFamily: _fontFamily,
       fontFamilyFallback: _fontFallback,
       textTheme: _buildTextTheme(
-        AppColors.textPrimary,
+        const Color(0xFFFFFFFF),
         AppColors.textSecondary,
+      ),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: const Color(0xFF38BDF8),
+        selectionColor: const Color(0xFF38BDF8).withValues(alpha: 0.30),
+        selectionHandleColor: const Color(0xFF38BDF8),
       ),
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.surface,
@@ -190,10 +231,18 @@ class AppTheme {
         color: AppColors.surface,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           side: const BorderSide(color: AppColors.border),
         ),
         margin: EdgeInsets.zero,
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+      ),
+      dialogTheme: const DialogThemeData(
+        backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
       ),
       dividerTheme: const DividerThemeData(
         color: AppColors.border,
@@ -202,10 +251,10 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.royalBlue,
+          backgroundColor: const Color(0xFF3B82F6),
           foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(28),
+            borderRadius: BorderRadius.circular(14),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           textStyle: const TextStyle(
@@ -218,7 +267,24 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.surfaceLight,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        hintStyle: const TextStyle(
+          color: Color(0xFF94A3B8),
+          fontSize: 14,
+          fontWeight: FontWeight.w400,
+        ),
+        labelStyle: const TextStyle(
+          color: Color(0xFFCBD5E1),
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+        floatingLabelStyle: const TextStyle(
+          color: Color(0xFF60A5FA),
+          fontWeight: FontWeight.w700,
+        ),
+        prefixIconColor: const Color(0xFF94A3B8),
+        suffixIconColor: const Color(0xFF94A3B8),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: AppColors.border),
@@ -229,7 +295,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.royalBlue, width: 1.5),
+          borderSide: const BorderSide(color: Color(0xFF38BDF8), width: 1.6),
         ),
       ),
     );

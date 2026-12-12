@@ -15,7 +15,8 @@ class StudentRegisterScreen extends StatefulWidget {
 
 class _StudentRegisterScreenState extends State<StudentRegisterScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
+  final _firstNameController = TextEditingController();
+  final _lastNameController = TextEditingController();
   final _emailController = TextEditingController();
   final _whatsappController = TextEditingController();
   final _referralCodeController = TextEditingController();
@@ -30,7 +31,8 @@ class _StudentRegisterScreenState extends State<StudentRegisterScreen> {
 
   @override
   void dispose() {
-    _nameController.dispose();
+    _firstNameController.dispose();
+    _lastNameController.dispose();
     _emailController.dispose();
     _whatsappController.dispose();
     _referralCodeController.dispose();
@@ -85,8 +87,11 @@ class _StudentRegisterScreenState extends State<StudentRegisterScreen> {
           ? null
           : (rawPhone.startsWith('+') ? rawPhone : '+91$rawPhone');
 
+      final combinedName =
+          '${_firstNameController.text.trim()} ${_lastNameController.text.trim()}'
+              .trim();
       final isOffline = await AuthService.registerStudent(
-        fullName: _nameController.text.trim(),
+        fullName: combinedName,
         email: _emailController.text.trim(),
         password: _passwordController.text,
         whatsappNumber: formattedPhone,
@@ -200,7 +205,7 @@ class _StudentRegisterScreenState extends State<StudentRegisterScreen> {
                                 ),
                                 SizedBox(height: 4),
                                 Text(
-                                  'Join Saampark Student Learning Portal',
+                                  'Join Saampark Institute Learning Portal',
                                   style: TextStyle(
                                     color: Color(0xFFDCE7FF),
                                     fontSize: 13,
@@ -219,21 +224,30 @@ class _StudentRegisterScreenState extends State<StudentRegisterScreen> {
                   ),
                 ),
                 Positioned(
-                  bottom: -34,
+                  bottom: -38,
                   child: Container(
-                    padding: const EdgeInsets.all(6),
+                    width: 82,
+                    height: 82,
+                    padding: const EdgeInsets.all(3),
                     decoration: BoxDecoration(
                       color: isDark ? AppColors.surface : Colors.white,
-                      shape: BoxShape.circle,
+                      borderRadius: BorderRadius.circular(22),
                       boxShadow: [
                         BoxShadow(
-                          color: AppColors.navyPrimary.withValues(alpha: 0.18),
+                          color: Colors.black.withValues(alpha: 0.28),
                           blurRadius: 16,
                           offset: const Offset(0, 6),
                         ),
                       ],
                     ),
-                    child: const AppLogo(size: 62),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(19),
+                      child: Image.asset(
+                        'assets/images/logo_register.png',
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const AppLogo(size: 62),
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -324,16 +338,38 @@ class _StudentRegisterScreenState extends State<StudentRegisterScreen> {
                         const SizedBox(height: 14),
                       ],
 
-                      _buildInput(
-                        context: context,
-                        controller: _nameController,
-                        label: 'Full Name',
-                        hint: 'e.g. Gopal Chandra',
-                        icon: Icons.person_rounded,
-                        textCapitalization: TextCapitalization.words,
-                        validator: (v) => (v == null || v.trim().length < 2)
-                            ? 'Enter your full name'
-                            : null,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildInput(
+                              context: context,
+                              controller: _firstNameController,
+                              label: 'First Name',
+                              hint: 'First name',
+                              icon: Icons.person_rounded,
+                              textCapitalization: TextCapitalization.words,
+                              validator: (v) =>
+                                  (v == null || v.trim().isEmpty)
+                                      ? 'Enter first name'
+                                      : null,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _buildInput(
+                              context: context,
+                              controller: _lastNameController,
+                              label: 'Last Name',
+                              hint: 'Last name',
+                              icon: Icons.person_outline_rounded,
+                              textCapitalization: TextCapitalization.words,
+                              validator: (v) =>
+                                  (v == null || v.trim().isEmpty)
+                                      ? 'Enter last name'
+                                      : null,
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 14),
 
@@ -373,7 +409,7 @@ class _StudentRegisterScreenState extends State<StudentRegisterScreen> {
                         context: context,
                         controller: _passwordController,
                         label: 'Password',
-                        hint: 'Minimum 8 characters',
+                        hint: 'Capital, number & special char (min 8)',
                         icon: Icons.lock_rounded,
                         obscureText: _hidePassword,
                         onChanged: (_) => setState(() {}),
@@ -388,9 +424,31 @@ class _StudentRegisterScreenState extends State<StudentRegisterScreen> {
                           onPressed: () =>
                               setState(() => _hidePassword = !_hidePassword),
                         ),
-                        validator: (v) => (v == null || v.length < 8)
-                            ? 'Minimum 8 characters required'
-                            : null,
+                        validator: (v) {
+                          final val = v ?? '';
+                          if (val.length < 8) {
+                            return 'Minimum 8 characters required';
+                          }
+                          if (!RegExp(r'[A-Z]').hasMatch(val)) {
+                            return 'Include at least 1 capital letter';
+                          }
+                          if (!RegExp(r'[0-9]').hasMatch(val)) {
+                            return 'Include at least 1 number';
+                          }
+                          if (!RegExp(r'[!@#$%^&*(),.?":{}|<>_\-+=~`\[\]\\;/]')
+                              .hasMatch(val)) {
+                            return 'Include at least 1 special character';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Password must include 1 capital letter, 1 number & 1 special character.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.subText(context),
+                        ),
                       ),
 
                       if (_passwordController.text.isNotEmpty) ...[

@@ -270,8 +270,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                         else ...[
                           DropdownButtonFormField<String>(
                             initialValue: _selectedSessionId,
-                            decoration: InputDecoration(
-                              labelText: context.t('Open Attendance Session'),
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Open Attendance Session',
                               prefixIcon: Icon(Icons.class_outlined),
                             ),
                             items: openSessions.map((s) {
@@ -283,6 +284,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                 value: id,
                                 child: Text(
                                   course.toString(),
+                                  maxLines: 1,
+                                  softWrap: false,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               );

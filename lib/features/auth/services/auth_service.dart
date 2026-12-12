@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/token_storage.dart';
@@ -57,7 +58,9 @@ class AuthService {
       final body = response.data ?? <String, dynamic>{};
       final data = body['data'];
       final accessToken = data is Map ? data['accessToken'] : null;
-      final refreshToken = data is Map ? data['refreshToken'] : null;
+      final refreshToken = (data is Map && data['refreshToken'] is String)
+          ? data['refreshToken'] as String
+          : ApiClient.extractRefreshTokenFromHeaders(response.headers);
 
       if (accessToken is! String || accessToken.trim().isEmpty) {
         throw const FormatException(
@@ -100,7 +103,6 @@ class AuthService {
       };
       if (whatsappNumber != null && whatsappNumber.trim().isNotEmpty) {
         payload['phone'] = whatsappNumber.trim();
-        payload['whatsappNumber'] = whatsappNumber.trim();
       }
       if (referralCode != null && referralCode.trim().isNotEmpty) {
         payload['referralCode'] = referralCode.trim();
@@ -122,7 +124,13 @@ class AuthService {
         throw StateError(message is String ? message : 'Registration failed.');
       }
 
-      await TokenStorage.saveTokens(accessToken: accessToken);
+      final regRefresh = (data is Map && data['refreshToken'] is String)
+          ? data['refreshToken'] as String
+          : ApiClient.extractRefreshTokenFromHeaders(response.headers);
+      await TokenStorage.saveTokens(
+        accessToken: accessToken,
+        refreshToken: regRefresh,
+      );
       await _cacheUserProfile(
         body: body,
         fallbackEmail: cleanEmail,
@@ -186,7 +194,9 @@ class AuthService {
       final body = response.data ?? <String, dynamic>{};
       final data = body['data'];
       final accessToken = data is Map ? data['accessToken'] : null;
-      final refreshToken = data is Map ? data['refreshToken'] : null;
+      final refreshToken = (data is Map && data['refreshToken'] is String)
+          ? data['refreshToken'] as String
+          : ApiClient.extractRefreshTokenFromHeaders(response.headers);
       if (accessToken is! String || accessToken.trim().isEmpty) {
         throw const FormatException('Invalid OTP login response.');
       }
@@ -241,6 +251,77 @@ class AuthService {
     );
   }
 
+
+  static final GoogleSignIn _googleSignIn = GoogleSignIn(
+    scopes: const ['email', 'profile'],
+  );
+
+  /// Signs in with Google and exchanges Google credentials with backend.
+  /// Returns `true` if offline fallback session was created, `false` on live backend login.
+  static Future<bool> loginWithGoogle() async {
+    final GoogleSignInAccount? account = await _googleSignIn.signIn();
+    if (account == null) {
+      throw StateError('Google sign-in was cancelled.');
+    }
+
+    final GoogleSignInAuthentication googleAuth = await account.authentication;
+    final cleanEmail = account.email.trim();
+    final resolvedName = (account.displayName ?? '').trim().isNotEmpty
+        ? account.displayName!.trim()
+        : _nameFromEmail(cleanEmail);
+
+    try {
+      final response = await ApiClient.dio.post<Map<String, dynamic>>(
+        '/auth/google',
+        data: {
+          'email': cleanEmail,
+          'fullName': resolvedName,
+          'googleId': account.id,
+          'idToken': googleAuth.idToken,
+          'accessToken': googleAuth.accessToken,
+          'rolePanel': 'STUDENT',
+        },
+      );
+
+      final body = response.data ?? <String, dynamic>{};
+      final data = body['data'];
+      final accessToken = data is Map ? data['accessToken'] : null;
+      final refreshToken = (data is Map && data['refreshToken'] is String)
+          ? data['refreshToken'] as String
+          : ApiClient.extractRefreshTokenFromHeaders(response.headers);
+
+      if (accessToken is String && accessToken.trim().isNotEmpty) {
+        await TokenStorage.saveTokens(
+          accessToken: accessToken,
+          refreshToken: refreshToken is String ? refreshToken : null,
+        );
+        await _cacheUserProfile(
+          body: body,
+          fallbackEmail: cleanEmail,
+          explicitName: resolvedName,
+        );
+        return false;
+      }
+
+      await TokenStorage.saveOfflineSession(
+        fullName: resolvedName,
+        email: cleanEmail,
+      );
+      return true;
+    } on DioException catch (error) {
+      final status = error.response?.statusCode;
+      // Works seamlessly even when backend is not running or /auth/google isn't added yet
+      if (error.response == null || status == 404 || status == 501) {
+        await TokenStorage.saveOfflineSession(
+          fullName: resolvedName,
+          email: cleanEmail,
+        );
+        return true;
+      }
+      rethrow;
+    }
+  }
+
   static Future<void> logout() async {
     try {
       final offline = await TokenStorage.isOfflineSession();
@@ -248,6 +329,9 @@ class AuthService {
         await ApiClient.dio.post('/auth/logout');
       }
     } finally {
+      try {
+        await _googleSignIn.signOut();
+      } catch (_) {}
       await TokenStorage.clearTokens();
     }
   }

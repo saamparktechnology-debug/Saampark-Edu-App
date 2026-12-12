@@ -8,6 +8,8 @@ class TokenStorage {
   static const _userEmailKey = 'offline_user_email';
 
   static const String offlineTokenValue = 'offline_demo_token';
+  static const _selectedGoalKey = 'selected_goal';
+  static const String defaultGoal = '';
 
   static Future<void> saveAccessToken(String token) async {
     await _storage.write(key: _accessTokenKey, value: token);
@@ -69,5 +71,32 @@ class TokenStorage {
     await _storage.delete(key: _refreshTokenKey);
     await _storage.delete(key: _userNameKey);
     await _storage.delete(key: _userEmailKey);
+  }
+
+  static const _selectedGoalCategoryKey = 'selected_goal_category_id';
+
+  static Future<void> saveSelectedGoal(
+    String goal, {
+    String? categoryId,
+  }) async {
+    await _storage.write(key: _selectedGoalKey, value: goal.trim());
+    if (categoryId != null && categoryId.trim().isNotEmpty) {
+      await _storage.write(
+        key: _selectedGoalCategoryKey,
+        value: categoryId.trim(),
+      );
+    } else {
+      await _storage.delete(key: _selectedGoalCategoryKey);
+    }
+  }
+
+  static Future<String?> getSelectedGoalCategoryId() async {
+    return await _storage.read(key: _selectedGoalCategoryKey);
+  }
+
+  static Future<String> getSelectedGoal() async {
+    final val = await _storage.read(key: _selectedGoalKey);
+    if (val == null || val.trim().isEmpty) return defaultGoal;
+    return val.trim();
   }
 }

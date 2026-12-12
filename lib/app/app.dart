@@ -39,7 +39,7 @@ class _SaamparkAppState extends State<SaamparkApp> {
       animation: AppLocaleController.instance,
       builder: (context, _) {
         return MaterialApp(
-          title: 'Saampark: Learning Platform',
+          title: 'Saampark Institute',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,
           darkTheme: AppTheme.dark,

@@ -67,6 +67,13 @@ class _WalletScreenState extends State<WalletScreen> {
                 : double.tryParse((args['amount'] ?? '0').toString()) ?? 0,
           );
         });
+      } else if (args is Map && args['quickBuyCourse'] is Map) {
+        _autoSheetOpened = true;
+        final courseMap = Map<String, dynamic>.from(args['quickBuyCourse'] as Map);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _initiateCoursePlanEnrollment(courseMap);
+        });
       }
     }
   }
@@ -543,24 +550,223 @@ class _WalletScreenState extends State<WalletScreen> {
     );
   }
 
+  List<Map<String, dynamic>> _extractCoursePlans(Map<String, dynamic> course) {
+    if (course['paymentPlanTemplates'] is List &&
+        (course['paymentPlanTemplates'] as List).isNotEmpty) {
+      return (course['paymentPlanTemplates'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    final summary = course['paymentPlansSummary'];
+    if (summary is Map && summary['plans'] is List) {
+      return (summary['plans'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    final payOpts = course['paymentOptions'];
+    if (payOpts is Map && payOpts['plans'] is List) {
+      return (payOpts['plans'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    return const [];
+  }
+
   Future<void> _initiateCoursePlanEnrollment(Map<String, dynamic> course) async {
-    final plans = course['paymentPlanTemplates'] is List
-        ? (course['paymentPlanTemplates'] as List)
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList()
-        : <Map<String, dynamic>>[];
+    var plans = _extractCoursePlans(course);
+    final courseId = (course['id'] ?? '').toString();
+    final courseTitle = (course['title'] ?? 'Course').toString();
+
+    if (plans.isEmpty && courseId.isNotEmpty) {
+      setState(() => _processingPayment = true);
+      try {
+        final full = await StudentPortalApi.getCourseDetail(courseId);
+        plans = _extractCoursePlans(full);
+      } catch (_) {
+        // ignore
+      } finally {
+        if (mounted) setState(() => _processingPayment = false);
+      }
+    }
 
     if (plans.isEmpty) {
       _showSnack('No active payment plan configured for this course yet.');
       return;
     }
 
-    final firstPlan = plans.first;
-    final courseId = (course['id'] ?? '').toString();
-    final planId = (firstPlan['id'] ?? '').toString();
-    final courseTitle = (course['title'] ?? 'Course').toString();
+    if (plans.length == 1) {
+      await _enrollAndOpenCheckout(
+        courseId: courseId,
+        courseTitle: courseTitle,
+        planId: (plans.first['id'] ?? '').toString(),
+      );
+      return;
+    }
 
+    if (!mounted) return;
+    String selectedPlanId = (plans.first['id'] ?? '').toString();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.card(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheet) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppColors.cardOutline(context),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Simple Checkout',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.titleText(context),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      courseTitle,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.subText(context),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    ...plans.map((p) {
+                      final pid = (p['id'] ?? '').toString();
+                      final pname = (p['name'] ?? 'Fee Plan').toString();
+                      final ptype = (p['planType'] ?? 'FULL').toString();
+                      final pamt = (p['totalAmount'] ?? p['totalPriceInr'] ?? '0').toString();
+                      final instCount = p['installmentCount'] ?? 1;
+                      final active = selectedPlanId == pid;
+                      return GestureDetector(
+                        onTap: () => setSheet(() => selectedPlanId = pid),
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: active
+                                ? AppColors.royalBlue.withValues(alpha: 0.10)
+                                : AppColors.scaffold(context),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: active
+                                  ? AppColors.royalBlue
+                                  : AppColors.cardOutline(context),
+                              width: active ? 1.6 : 1,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                active
+                                    ? Icons.radio_button_checked_rounded
+                                    : Icons.radio_button_off_rounded,
+                                color: active
+                                    ? AppColors.royalBlue
+                                    : AppColors.subText(context),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      pname,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 14,
+                                        color: AppColors.titleText(context),
+                                      ),
+                                    ),
+                                    Text(
+                                      ptype == 'INSTALLMENT'
+                                          ? '$instCount Easy Installments · incl. 18% GST'
+                                          : 'One-Time Full Payment · incl. 18% GST',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.subText(context),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                '₹$pamt',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 15.5,
+                                  color: AppColors.titleText(context),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 8),
+                    ElevatedButton(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _enrollAndOpenCheckout(
+                          courseId: courseId,
+                          courseTitle: courseTitle,
+                          planId: selectedPlanId,
+                        );
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.royalBlue,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text(
+                        'Continue to Pay',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _enrollAndOpenCheckout({
+    required String courseId,
+    required String courseTitle,
+    required String planId,
+  }) async {
     setState(() => _processingPayment = true);
     try {
       final enr = await StudentPortalApi.initiateEnrollment(
@@ -688,18 +894,44 @@ class _WalletScreenState extends State<WalletScreen> {
                               children: [
                                 Expanded(
                                   child: FilledButton.icon(
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: Colors.white,
-                                      foregroundColor: AppColors.navyPrimary,
+                                    style: ButtonStyle(
+                                      backgroundColor:
+                                          WidgetStateProperty.resolveWith((states) {
+                                        if (states.contains(WidgetState.disabled)) {
+                                          return const Color(0xFFF59E0B)
+                                              .withValues(alpha: 0.42);
+                                        }
+                                        return const Color(0xFFF59E0B);
+                                      }),
+                                      foregroundColor:
+                                          WidgetStateProperty.resolveWith((states) {
+                                        if (states.contains(WidgetState.disabled)) {
+                                          return Colors.white.withValues(alpha: 0.92);
+                                        }
+                                        return const Color(0xFF0B132B);
+                                      }),
+                                      side: WidgetStateProperty.all(
+                                        const BorderSide(
+                                          color: Color(0xFFFBBF24),
+                                          width: 1.2,
+                                        ),
+                                      ),
                                     ),
                                     onPressed: _walletBalance > 0
                                         ? _openRedeemSheet
-                                        : null,
+                                        : () => _showSnack(
+                                              'Add or earn wallet balance to redeem via UPI.',
+                                            ),
                                     icon: const Icon(
                                       Icons.currency_rupee_rounded,
                                       size: 18,
                                     ),
-                                    label: Text(context.t('Redeem UPI')),
+                                    label: Text(
+                                      context.t('Redeem UPI'),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 10),
@@ -845,10 +1077,11 @@ class _WalletScreenState extends State<WalletScreen> {
                               : const [];
                           final planPrice = plans.isNotEmpty
                               ? (plans.first['totalAmount'] ??
+                                      c['basePrice'] ??
                                       c['price'] ??
                                       '0')
                                   .toString()
-                              : (c['price'] ?? '0').toString();
+                              : (c['basePrice'] ?? c['price'] ?? '0').toString();
                           return SaamparkCard(
                             margin: const EdgeInsets.only(bottom: 10),
                             child: Row(

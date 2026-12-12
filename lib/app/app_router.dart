@@ -6,6 +6,8 @@ import '../features/dashboard/screens/dashboard_screen.dart';
 import '../features/onboarding/screens/onboarding_screen.dart';
 import '../features/courses/screens/courses_screen.dart';
 import '../features/courses/screens/course_details_screen.dart';
+import '../features/courses/screens/public_store_screen.dart';
+import '../features/courses/screens/store_course_detail_screen.dart';
 import '../features/materials/screens/materials_screen.dart';
 import '../features/assignments/screens/assignments_screen.dart';
 import '../features/exams/screens/exams_screen.dart';
@@ -38,6 +40,8 @@ class AppRouter {
   static const String dashboard = '/dashboard';
   static const String courses = '/courses';
   static const String courseDetails = '/course-details';
+  static const String publicStore = '/store';
+  static const String storeCourseDetail = '/store-course-detail';
   static const String studyResources = '/study-resources';
   static const String materials = '/materials';
   static const String assignments = '/assignments';
@@ -51,6 +55,7 @@ class AppRouter {
   static const String wallet = '/wallet';
   static const String redeemWallet = '/redeem-wallet';
   static const String checkout = '/checkout';
+  static const String planSelection = '/plan-selection';
   static const String paymentHistory = '/payment-history';
   static const String certificates = '/certificates';
   static const String referrals = '/referrals';
@@ -91,6 +96,12 @@ class AppRouter {
       case courseDetails:
         page = CourseDetailsScreen(onThemeModeChanged: onThemeModeChanged);
         break;
+      case publicStore:
+        page = PublicStoreScreen(onThemeModeChanged: onThemeModeChanged);
+        break;
+      case storeCourseDetail:
+        page = StoreCourseDetailScreen(onThemeModeChanged: onThemeModeChanged);
+        break;
       case studyResources:
       case materials:
         page = MaterialsScreen(onThemeModeChanged: onThemeModeChanged);
@@ -128,6 +139,7 @@ class AppRouter {
         break;
       case wallet:
       case checkout:
+      case planSelection:
       case redeemWallet:
         page = WalletScreen(onThemeModeChanged: onThemeModeChanged);
         break;

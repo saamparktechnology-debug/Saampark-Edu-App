@@ -250,14 +250,14 @@ class _TeacherDoubtsScreenState extends State<TeacherDoubtsScreen> {
                       return Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: AppColors.softBlueBg,
+                          color: AppColors.chipBg(context),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
                           (m['body'] ?? m['message'] ?? '').toString(),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
-                            color: AppColors.lightTextPrimary,
+                            color: AppColors.titleText(context),
                           ),
                         ),
                       );

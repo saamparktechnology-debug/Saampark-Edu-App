@@ -22,13 +22,12 @@ void main() {
     );
 
     expect(find.text('Saampark'), findsOneWidget);
-    expect(find.text('Education'), findsOneWidget);
+    expect(find.text('Institute'), findsOneWidget);
     expect(find.text('Welcome Back'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
     expect(find.text('OTP Login'), findsOneWidget);
     expect(find.text('Forgot Password?'), findsOneWidget);
     expect(find.text('Sign In'), findsOneWidget);
-    expect(find.text('Continue with Google'), findsOneWidget);
     expect(find.text('Register Now'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -45,7 +44,8 @@ void main() {
     );
 
     expect(find.text('Create Account'), findsOneWidget);
-    expect(find.text('Full Name'), findsOneWidget);
+    expect(find.text('First Name'), findsOneWidget);
+    expect(find.text('Last Name'), findsOneWidget);
     expect(find.text('Institute / Personal Email'), findsOneWidget);
     expect(find.text('WhatsApp / Mobile Number'), findsOneWidget);
     expect(find.text('Referral / Batch Code'), findsOneWidget);
@@ -87,7 +87,6 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       // Home tab
-      expect(find.text('Saampark Student'), findsOneWidget);
       expect(find.text('Quick Access'), findsOneWidget);
       expect(find.text('My Courses'), findsAtLeastNWidgets(1));
 

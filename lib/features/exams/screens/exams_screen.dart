@@ -16,14 +16,25 @@ class ExamsScreen extends StatefulWidget {
 }
 
 class _ExamsScreenState extends State<ExamsScreen> {
+  final TextEditingController _searchCtrl = TextEditingController();
+
   bool _loading = true;
   String? _error;
+  bool _showMyTests = false;
+  String _selectedCategory = 'ALL';
+  String _searchQuery = '';
   List<Map<String, dynamic>> _exams = const [];
 
   @override
   void initState() {
     super.initState();
     _loadExams();
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _loadExams() async {
@@ -45,7 +56,7 @@ class _ExamsScreenState extends State<ExamsScreen> {
 
   Future<void> _startExam(Map<String, dynamic> exam) async {
     final submitted = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      MaterialPageRoute(
         builder: (_) => _CbtExamRunnerScreen(exam: exam),
       ),
     );
@@ -54,172 +65,606 @@ class _ExamsScreenState extends State<ExamsScreen> {
     }
   }
 
+  String _classifyExam(Map<String, dynamic> ex) {
+    final status = (ex['status'] ?? '').toString().toUpperCase();
+    final title = (ex['title'] ?? '').toString().toUpperCase();
+    final type = (ex['type'] ?? ex['examType'] ?? '').toString().toUpperCase();
+    if (status.contains('LIVE') ||
+        status.contains('ACTIVE') ||
+        status.contains('ONGOING')) {
+      return 'ONGOING';
+    }
+    if (status.contains('SCHEDULED') || status.contains('UPCOMING')) {
+      return 'UPCOMING';
+    }
+    if (title.contains('PYQ') ||
+        title.contains('PREVIOUS') ||
+        type.contains('PYQ')) {
+      return 'PYQ';
+    }
+    if (status.contains('COMPLETED') ||
+        status.contains('ENDED') ||
+        status.contains('PAST')) {
+      return 'PAST';
+    }
+    if (type.contains('SERIES') ||
+        title.contains('SERIES') ||
+        title.contains('MOCK')) {
+      return 'SERIES';
+    }
+    return 'EDUCATOR';
+  }
+
+  int _countFor(String key) =>
+      _exams.where((e) => _classifyExam(e) == key).length;
+
+  List<Map<String, dynamic>> get _filteredExams {
+    return _exams.where((ex) {
+      if (_showMyTests) {
+        final attempted = ex['attempted'] == true ||
+            ex['attemptStatus'] != null ||
+            ex['score'] != null ||
+            (ex['attempts'] is List && (ex['attempts'] as List).isNotEmpty);
+        if (!attempted) return false;
+      }
+      if (_selectedCategory != 'ALL' && _classifyExam(ex) != _selectedCategory) {
+        return false;
+      }
+      if (_searchQuery.isNotEmpty) {
+        final q = _searchQuery.toLowerCase();
+        final t = (ex['title'] ?? '').toString().toLowerCase();
+        final sub = (ex['subject'] ?? ex['courseTitle'] ?? '')
+            .toString()
+            .toLowerCase();
+        if (!t.contains(q) && !sub.contains(q)) return false;
+      }
+      return true;
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final filtered = _filteredExams;
+
     return Scaffold(
       backgroundColor: AppColors.scaffold(context),
       appBar: AppBar(
-        title: Text(context.t('Examinations & CBT')),
-        backgroundColor: AppColors.navyPrimary,
+        backgroundColor: isDark ? AppColors.surface : AppColors.headerNavy,
         foregroundColor: Colors.white,
+        elevation: 0,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Saampark',
+              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+            ),
+            Text(
+              context.t('Tests & Practice Hub'),
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: Color(0xFFCBD5E1),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
         actions: [
           IconButton(
-            tooltip: context.t('Results & Performance'),
-            icon: const Icon(Icons.bar_chart_rounded),
+            tooltip: context.t('Results'),
             onPressed: () =>
                 Navigator.of(context).pushNamed(AppRouter.examResults),
+            icon: const Icon(Icons.bar_chart_rounded),
           ),
           IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: _loadExams,
+            tooltip: context.t('Notifications'),
+            onPressed: () =>
+                Navigator.of(context).pushNamed(AppRouter.notifications),
+            icon: const Icon(Icons.notifications_outlined),
           ),
         ],
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(child: Text(_error!))
-              : RefreshIndicator(
-                  onRefresh: _loadExams,
-                  child: _exams.isEmpty
-                      ? ListView(
-                          padding: const EdgeInsets.all(24),
+      body: RefreshIndicator(
+        onRefresh: _loadExams,
+        color: AppColors.royalBlue,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+          children: [
+            // All Tests / My Tests Pill Switcher (Screen 4 style)
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: AppColors.card(context),
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: AppColors.cardOutline(context)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _pillToggle('All Tests', !_showMyTests, () {
+                      setState(() => _showMyTests = false);
+                    }),
+                  ),
+                  Expanded(
+                    child: _pillToggle('My Tests', _showMyTests, () {
+                      setState(() => _showMyTests = true);
+                    }),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // High-Contrast Search Input (Bright white typing in Dark Mode)
+            Container(
+              decoration: BoxDecoration(
+                color: AppColors.inputFill(context),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.cardOutline(context)),
+              ),
+              child: TextField(
+                controller: _searchCtrl,
+                cursorColor:
+                    isDark ? const Color(0xFF38BDF8) : AppColors.royalBlue,
+                style: TextStyle(
+                  color: AppColors.titleText(context),
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w500,
+                ),
+                decoration: InputDecoration(
+                  hintText: 'Search tests, JEE/NEET mocks, PYQs...',
+                  hintStyle: TextStyle(
+                    color: AppColors.subText(context),
+                    fontSize: 13.5,
+                  ),
+                  prefixIcon: Icon(
+                    Icons.search_rounded,
+                    color: AppColors.subText(context),
+                  ),
+                  suffixIcon: _searchQuery.isNotEmpty
+                      ? IconButton(
+                          icon: Icon(
+                            Icons.close_rounded,
+                            size: 18,
+                            color: AppColors.subText(context),
+                          ),
+                          onPressed: () {
+                            _searchCtrl.clear();
+                            setState(() => _searchQuery = '');
+                          },
+                        )
+                      : Icon(
+                          Icons.tune_rounded,
+                          size: 19,
+                          color: AppColors.subText(context),
+                        ),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                onChanged: (v) => setState(() => _searchQuery = v.trim()),
+              ),
+            ),
+            const SizedBox(height: 18),
+
+            // BROWSE Header
+            Row(
+              children: [
+                Text(
+                  'BROWSE',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.1,
+                    color: AppColors.subText(context),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Divider(color: AppColors.cardOutline(context)),
+                ),
+                const SizedBox(width: 10),
+                if (_selectedCategory != 'ALL')
+                  GestureDetector(
+                    onTap: () => setState(() => _selectedCategory = 'ALL'),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.royalBlue.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Text(
+                        'Show All',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.royalBlue,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // 6-Card 2-Column Grid (Exact Screen 4 layout)
+            GridView.count(
+              crossAxisCount: 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 1.06,
+              children: [
+                _browseCard(
+                  keyName: 'UPCOMING',
+                  icon: Icons.event_available_rounded,
+                  iconColor: const Color(0xFF38BDF8),
+                  pillColor: const Color(0xFF059669),
+                  title: 'Upcoming',
+                  subtitle: 'Going live soon. Set reminder',
+                  countLabel: '${_countFor('UPCOMING')} tests',
+                ),
+                _browseCard(
+                  keyName: 'ONGOING',
+                  icon: Icons.sensors_rounded,
+                  iconColor: const Color(0xFFEF4444),
+                  pillColor: const Color(0xFF10B981),
+                  title: 'Ongoing',
+                  subtitle: 'Live right now. Attempt now',
+                  countLabel: '${_countFor('ONGOING')} tests live',
+                ),
+                _browseCard(
+                  keyName: 'PYQ',
+                  icon: Icons.description_rounded,
+                  iconColor: const Color(0xFF3B82F6),
+                  pillColor: const Color(0xFF2563EB),
+                  title: 'Previous Year Tests',
+                  subtitle: 'Real past exam papers',
+                  countLabel: '${_countFor('PYQ')} tests',
+                ),
+                _browseCard(
+                  keyName: 'PAST',
+                  icon: Icons.history_rounded,
+                  iconColor: const Color(0xFFA855F7),
+                  pillColor: const Color(0xFF7C3AED),
+                  title: 'Past Tests',
+                  subtitle: 'Attempt anytime at your pace',
+                  countLabel: '${_countFor('PAST')} tests',
+                ),
+                _browseCard(
+                  keyName: 'EDUCATOR',
+                  icon: Icons.school_rounded,
+                  iconColor: const Color(0xFF10B981),
+                  pillColor: const Color(0xFF0D9488),
+                  title: 'Educator Tests',
+                  subtitle: 'Handpicked by top educators',
+                  countLabel: '${_countFor('EDUCATOR')} tests',
+                ),
+                _browseCard(
+                  keyName: 'SERIES',
+                  icon: Icons.emoji_events_rounded,
+                  iconColor: const Color(0xFFF59E0B),
+                  pillColor: const Color(0xFF2563EB),
+                  title: 'Test Series',
+                  subtitle: 'Structured full-length series',
+                  countLabel: '${_countFor('SERIES')} tests',
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+
+            // Live Exam Cards Section
+            Text(
+              _selectedCategory == 'ALL'
+                  ? 'Available Exams (${filtered.length})'
+                  : '$_selectedCategory Tests (${filtered.length})',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: AppColors.titleText(context),
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.all(28),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_error != null)
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.card(context),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.cardOutline(context)),
+                ),
+                child: Column(
+                  children: [
+                    Text(
+                      _error!,
+                      style: TextStyle(color: AppColors.subText(context)),
+                    ),
+                    const SizedBox(height: 8),
+                    ElevatedButton(
+                      onPressed: _loadExams,
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              )
+            else if (filtered.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(22),
+                decoration: BoxDecoration(
+                  color: AppColors.card(context),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.cardOutline(context)),
+                ),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.quiz_outlined,
+                      size: 40,
+                      color: AppColors.subText(context),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'No tests in this category yet',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.titleText(context),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Enroll in a batch from the Store to unlock live CBT tests & mock series.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.subText(context),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              ...filtered.map((ex) {
+                final title = (ex['title'] ?? 'CBT Exam').toString();
+                final status = (ex['status'] ?? 'ACTIVE').toString();
+                final dur = ex['durationMinutes'] ?? ex['duration'] ?? 60;
+                final totalMarks = ex['totalMarks'] ?? 100;
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.card(context),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.cardOutline(context)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppColors.royalBlue.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.quiz_rounded,
+                          color: AppColors.royalBlue,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.all(28),
-                              decoration: BoxDecoration(
-                                color: AppColors.card(context),
-                                borderRadius: BorderRadius.circular(18),
+                            Text(
+                              title,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14.5,
+                                color: AppColors.titleText(context),
                               ),
-                              child: Text(
-                                'No exams scheduled yet for your enrolled courses.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(color: AppColors.subText(context)),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              '$status · $dur min · $totalMarks marks',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.subText(context),
                               ),
                             ),
                           ],
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.all(16),
-                          itemCount: _exams.length,
-                          itemBuilder: (ctx, i) {
-                            final ex = _exams[i];
-                            final title = (ex['title'] ?? 'Exam').toString();
-                            final course = (ex['courseTitle'] ?? ex['courseCode'] ?? '').toString();
-                            final durMin = ((ex['durationSeconds'] is num
-                                        ? (ex['durationSeconds'] as num).toInt()
-                                        : 1800) /
-                                    60)
-                                .round();
-                            final totalMarks = (ex['totalMarks'] ?? '100').toString();
-                            final passMarks = (ex['passMarks'] ?? '50').toString();
-                            final questions = ex['questions'] is List
-                                ? (ex['questions'] as List).length
-                                : 0;
-                            final attempts = ex['attempts'] is List
-                                ? (ex['attempts'] as List)
-                                : const [];
-                            final limit = ex['attemptLimit'] is num
-                                ? (ex['attemptLimit'] as num).toInt()
-                                : 1;
-                            final completedAttempts = attempts
-                                .where((a) =>
-                                    a is Map &&
-                                    (a['status'] == 'SUBMITTED' ||
-                                        a['status'] == 'EVALUATED'))
-                                .length;
-                            final canTake = completedAttempts < limit && questions > 0;
-                            final latest = attempts.isNotEmpty && attempts.last is Map
-                                ? Map<String, dynamic>.from(attempts.last as Map)
-                                : null;
-
-                            return Container(
-                              margin: const EdgeInsets.only(bottom: 14),
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: AppColors.card(context),
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: AppColors.cardOutline(context),
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    title,
-                                    style: TextStyle(
-                                      fontSize: 15.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppColors.titleText(context),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '$course  ·  $questions Qs  ·  $durMin mins',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.subText(context),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    'Total: $totalMarks  ·  Pass: $passMarks  ·  Attempts: $completedAttempts/$limit',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.titleText(context),
-                                    ),
-                                  ),
-                                  if (latest != null && latest['score'] != null) ...[
-                                    const SizedBox(height: 10),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 6,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.tileGreenBg,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Text(
-                                        'Latest Score: ${latest['score']} / $totalMarks (${latest['grade'] ?? latest['status']})',
-                                        style: const TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppColors.walletPillBg,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                  const SizedBox(height: 12),
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.end,
-                                    children: [
-                                      if (canTake)
-                                        ElevatedButton.icon(
-                                          style: ElevatedButton.styleFrom(
-                                            backgroundColor: AppColors.navyPrimary,
-                                            foregroundColor: Colors.white,
-                                          ),
-                                          onPressed: () => _startExam(ex),
-                                          icon: const Icon(Icons.play_arrow_rounded),
-                                          label: Text(context.t('Start CBT Exam')),
-                                        )
-                                      else
-                                        OutlinedButton(
-                                          onPressed: () => Navigator.of(context)
-                                              .pushNamed(AppRouter.examResults),
-                                          child: Text(context.t('View Result')),
-                                        ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
                         ),
+                      ),
+                      ElevatedButton(
+                        onPressed: () => _startExam(ex),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.royalBlue,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Text(
+                          'Start',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+          ],
+        ),
+      ),
+      // Sticky Purple-Blue Gradient Promo Bar (Screen 4 bottom)
+      bottomNavigationBar: Container(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xFF2563EB), Color(0xFF6D28D9)],
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Unlock all batches & mock test series',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                  ),
                 ),
+              ),
+              const SizedBox(width: 8),
+              ElevatedButton(
+                onPressed: () =>
+                    Navigator.of(context).pushNamed(AppRouter.publicStore),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppColors.navyPrimary,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 9,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: const Text(
+                  'Explore Store',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _pillToggle(String label, bool active, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: active ? AppColors.royalBlue : Colors.transparent,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 13.5,
+            color: active ? Colors.white : AppColors.subText(context),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _browseCard({
+    required String keyName,
+    required IconData icon,
+    required Color iconColor,
+    required Color pillColor,
+    required String title,
+    required String subtitle,
+    required String countLabel,
+  }) {
+    final selected = _selectedCategory == keyName;
+    return GestureDetector(
+      onTap: () => setState(
+        () => _selectedCategory = selected ? 'ALL' : keyName,
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.card(context),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: selected
+                ? AppColors.royalBlue
+                : AppColors.cardOutline(context),
+            width: selected ? 1.8 : 1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: iconColor.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(color: iconColor.withValues(alpha: 0.35)),
+              ),
+              child: Icon(icon, size: 20, color: iconColor),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 14,
+                color: AppColors.titleText(context),
+              ),
+            ),
+            const SizedBox(height: 3),
+            Expanded(
+              child: Text(
+                subtitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: AppColors.subText(context),
+                ),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: pillColor,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                countLabel,
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -117,17 +117,6 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
     }
   }
 
-  void _handleGoogleSignIn() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Google Sign-In needs Firebase/OAuth Client ID configured on backend & Android.',
-        ),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
   void _openForgotPasswordSheet() {
     final resetEmailCtrl = TextEditingController(text: _emailCtrl.text.trim());
     final resetOtpCtrl = TextEditingController();
@@ -369,7 +358,7 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
                       ),
                     ),
                     const Text(
-                      'Education',
+                      'Institute',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 15,
@@ -595,91 +584,6 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
 
                     const SizedBox(height: 18),
 
-                    // Divider ("or")
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Divider(
-                            color: AppColors.cardOutline(context),
-                            thickness: 1,
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          child: Text(
-                            'or',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: AppColors.subText(context),
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Divider(
-                            color: AppColors.cardOutline(context),
-                            thickness: 1,
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    // Continue with Google (Reference UI)
-                    SizedBox(
-                      height: 52,
-                      child: OutlinedButton(
-                        onPressed: _handleGoogleSignIn,
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: isDark
-                              ? AppColors.surface
-                              : AppColors.lightSurface,
-                          side: BorderSide(
-                            color: AppColors.cardOutline(context),
-                            width: 1.2,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(26),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Container(
-                              width: 24,
-                              height: 24,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Colors.grey.withValues(alpha: 0.2),
-                                ),
-                              ),
-                              child: const Text(
-                                'G',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w900,
-                                  color: Color(0xFFEA4335),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              'Continue with Google',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.titleText(context),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-
                     const SizedBox(height: 22),
 
                     // Register Now Footer
@@ -825,28 +729,28 @@ class _SaamparkBrandBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 78,
-      height: 78,
-      padding: const EdgeInsets.all(5),
+      width: 82,
+      height: 82,
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: isDark ? AppColors.surface : Colors.white,
-        shape: BoxShape.circle,
+        borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: AppColors.navyPrimary.withValues(alpha: 0.18),
+            color: Colors.black.withValues(alpha: 0.28),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
         ],
       ),
-      child: ClipOval(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(19),
         child: Image.asset(
-          'assets/icon/app_icon_square.png',
+          'assets/images/logo_login.png',
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => Container(
             decoration: const BoxDecoration(
               gradient: AppColors.primaryGradient,
-              shape: BoxShape.circle,
             ),
             child: const Icon(
               Icons.school_rounded,
